@@ -41,6 +41,24 @@ export default function ReportView({ project, allSpecimens }) {
 
   const fileName = `${project.project_site || 'Site'}_${project.rock_type || 'Rock'}_${project.formation_code || 'Code'}_${testType}`;
 
+  // All columns required by Fig. 9
+  const reportColumns = [
+    { key: 'specimen_no', label: 'Specimen No', getter: s => s.specimen_no },
+    { key: 'diameter', label: 'Diameter (mm)', getter: s => s.fields.diameter },
+    { key: 'height', label: 'Height (mm)', getter: s => s.fields.height || s.fields.thickness },
+    { key: 'ends_flatness', label: 'Ends Flatness (mm)', getter: s => s.fields.ends_flatness },
+    { key: 'sides_smoothness', label: 'Sides Smoothness (mm)', getter: s => s.fields.sides_smoothness },
+    { key: 'water_content', label: 'Water Content (%)', getter: s => s.fields.water_content },
+    { key: 'saturation_degree', label: 'Saturation (%)', getter: s => s.fields.saturation_degree },
+    { key: 'test_duration', label: 'Test Duration (hr)', getter: s => s.fields.test_duration },
+    { key: 'test_date', label: 'Test Date', getter: s => s.fields.test_date },
+    { key: 'loading_rate', label: 'Loading Rate', getter: s => s.fields.loading_rate },
+    { key: 'loading_orientation', label: 'Loading Orient.', getter: s => s.fields.loading_orientation || '—' },
+  ];
+
+  // Add result columns dynamically
+  const resultColKeys = specimens.length > 0 ? Object.keys(specimens[0].results) : [];
+
   return (
     <div className="ref-page">
       <div className="ref-header">
@@ -110,7 +128,7 @@ export default function ReportView({ project, allSpecimens }) {
               : [['X-coord', project.x_coord], ['Y-coord', project.y_coord], ['Z-coord', project.z_coord]]),
           ]} />
 
-          {/* Specimen Results */}
+          {/* Specimen Results — Full Table per Fig. 9 */}
           <div className="report-section">
             <div className="report-section-title">Specimen Results</div>
             <div className="results-table-wrap">
@@ -118,11 +136,8 @@ export default function ReportView({ project, allSpecimens }) {
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Specimen</th>
-                    {config.fields.filter(f => f.t === 'number').slice(0, 4).map(f => (
-                      <th key={f.k}>{f.l} ({f.u})</th>
-                    ))}
-                    {specimens[0] && Object.keys(specimens[0].results).map(k => {
+                    {reportColumns.map(c => <th key={c.key}>{c.label}</th>)}
+                    {resultColKeys.map(k => {
                       const lbl = getResultLabel(config, k);
                       return (
                         <th key={k} style={k === config.primary.k ? { color: config.color } : {}}>
@@ -133,21 +148,26 @@ export default function ReportView({ project, allSpecimens }) {
                         </th>
                       );
                     })}
+                    <th>Failure Type</th>
+                    <th>Modulus Method</th>
+                    <th>Axial Level</th>
                   </tr>
                 </thead>
                 <tbody>
                   {specimens.map((s, i) => (
                     <tr key={s.id || i}>
                       <td>{i + 1}</td>
-                      <td>{s.specimen_no}</td>
-                      {config.fields.filter(f => f.t === 'number').slice(0, 4).map(f => (
-                        <td key={f.k}>{s.fields[f.k] ?? '—'}</td>
+                      {reportColumns.map(c => (
+                        <td key={c.key}>{c.getter(s) ?? '—'}</td>
                       ))}
-                      {Object.entries(s.results).map(([k, v]) => (
+                      {resultColKeys.map(k => (
                         <td key={k} style={k === config.primary.k ? { color: config.color, fontWeight: 700 } : {}}>
-                          {v ?? '—'}
+                          {s.results[k] ?? '—'}
                         </td>
                       ))}
+                      <td>{s.fields.failure_type || s.fields.failure_mode || '—'}</td>
+                      <td>{s.fields.modulus_method || '—'}</td>
+                      <td>{s.fields.axial_level ? `${s.fields.axial_level}%` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -155,7 +175,7 @@ export default function ReportView({ project, allSpecimens }) {
             </div>
           </div>
 
-          {/* Failure Photos */}
+          {/* Failure Photos & Stress-Strain Curves */}
           {specimens.some(s => s.image_data) && (
             <div className="report-section">
               <div className="report-section-title">Failure Pictures & Stress-Strain Curves</div>
@@ -172,12 +192,12 @@ export default function ReportView({ project, allSpecimens }) {
             </div>
           )}
 
-          {/* Admin */}
+          {/* Administrative Information */}
           <ReportSection title="Administrative Information" items={[
             ['Tested By', project.tested_by],
-            ['Checked By', project.checked_by],
             ['Lab Name', project.lab_name],
             ['Email', project.email],
+            ['Checked By', project.checked_by],
             ['Test Method', `ISRM Suggested Method — ${config.name}`],
             ['Accrediting Body', project.accrediting_body],
             ['Remarks', project.remarks],

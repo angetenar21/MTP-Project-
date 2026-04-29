@@ -22,9 +22,9 @@ export const TEST_CONFIGS = [
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
-      const D=+f.diameter||0, P=+f.max_load||0;
-      const A0=PI*(D/2)**2;
-      const ucs=A0?((P*1000)/A0):0;
+      const D=+f.diameter||0, H=+f.height||0, P=+f.max_load||0;
+      const A0=PI*(D/2)**2; // mm^2
+      const ucs=A0?((P*1000)/A0):0; // P in kN -> P*1000 N. A0 in mm^2 -> A0*10^-6 m^2. N/m^2 = Pa. *10^-6 = MPa. Wait, P(kN)*1000/A0(mm^2) = MPa. Correct.
       return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3)};
     },
     primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
@@ -60,13 +60,35 @@ export const TEST_CONFIGS = [
       const A0=PI*(D/2)**2;
       const ucs=A0?((P*1000)/A0):0;
       const ev=ea+2*ed;
-      return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3), volumetric_strain:+ev.toFixed(4)};
+      const nu=ea?Math.abs(ed/ea):0;
+      return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3), volumetric_strain:+ev.toFixed(4), poissons_ratio:+nu.toFixed(3)};
     },
     primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
     resultLabels: {
       'A0':               {name:'Initial Area',           symbol:'A₀'},
       'ucs':              {name:'Compressive Strength',    symbol:'σc'},
       'volumetric_strain': {name:'Volumetric Strain',      symbol:'εᵥ'},
+      'poissons_ratio':   {name:"Poisson's Ratio",        symbol:'ν'},
+    },
+    rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
+  },
+  { key:'YMP', name:"Young's Modulus & Poisson's Ratio", color:'#3ecf8e',
+    formula:'E = Δσ / Δεₐ   |   ν = |Δεd / Δεₐ|',
+    fields:[
+      {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
+      {k:'height',l:'Height',u:'mm',t:'number', ph:'135.0'},
+      {k:'max_load',l:'Max Load (P)',u:'kN',t:'number', ph:'280'},
+    ],
+    calc(f){
+      const D=+f.diameter||0, P=+f.max_load||0;
+      const A0=PI*(D/2)**2;
+      const ucs=A0?((P*1000)/A0):0;
+      return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3)};
+    },
+    primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
+    resultLabels: {
+      'A0':  {name:'Initial Area',           symbol:'A₀'},
+      'ucs': {name:'Compressive Strength',    symbol:'σc'},
     },
     rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
   },
@@ -110,6 +132,7 @@ export const TEST_CONFIGS = [
     fields:[
       {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
       {k:'de',l:'Distance between platens (Dₑ)',u:'mm',t:'number', ph:'50.0'},
+      {k:'width',l:'Width (W)',u:'mm',t:'number', ph:'50.0'},
       {k:'failure_load',l:'Failure Load (P)',u:'kN',t:'number', ph:'12.5'},
       {k:'test_type_plt',l:'Test Type',u:'—',t:'select',opts:['Diametral','Axial','Block','Irregular Lump']},
       {k:'anisotropic',l:'Anisotropic Rock',u:'—',t:'select',opts:['Yes','No']},
@@ -117,7 +140,12 @@ export const TEST_CONFIGS = [
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
-      const De=+f.de||0, P=+f.failure_load||0;
+      const D=+f.diameter||0, De_input=+f.de||0, P=+f.failure_load||0, W=+f.width||0;
+      let De = De_input;
+      if (!De && W && D) {
+        // For non-diametral, De^2 = 4A/pi where A = W*D
+        De = Math.sqrt(4 * (W * D) / PI);
+      }
       const Is=De?(P*1000)/(De*De):0;
       const F=De?Math.pow(De/50,0.45):0;
       const Is50=Is*F;

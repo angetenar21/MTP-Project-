@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { TEST_CONFIGS, getTestConfig } from './testConfigs';
 import { api } from './api';
 import { Icon } from './icons';
+import { validateSpecimen, getInfoMessages, getTableColumns, groupFields, getFieldHelper, isRequired } from './validation';
 import TestMethodsTable from './components/TestMethodsTable';
 import ParameterReference from './components/ParameterReference';
 import CalculationsEngine from './components/CalculationsEngine';
@@ -14,7 +15,6 @@ const NAV_TABS = [
   { key: 'params', label: 'Parameters', icon: 'book' },
   { key: 'entry', label: 'Data Entry', icon: 'edit' },
   { key: 'calc', label: 'Calculations', icon: 'calc' },
-  { key: 'report', label: 'Report', icon: 'chart' },
   { key: 'viewer', label: 'Data Viewer', icon: 'eye' },
 ];
 
@@ -182,17 +182,32 @@ function ApparatusSection({ apparatus, onChange }) {
 }
 
 /* ===== SPECIMEN INPUT FORM ===== */
-function SpecimenForm({ config, onAdd }) {
+function SpecimenForm({ config, onAdd, specimenCount }) {
   const [fields, setFields] = useState({});
   const [specNo, setSpecNo] = useState('');
+  const [openSections, setOpenSections] = useState({ 'Specimen Geometry': true });
+  const [showErrors, setShowErrors] = useState(false);
   const upd = (k, v) => setFields(prev => ({ ...prev, [k]: v }));
 
+  const { errors, warnings } = validateSpecimen(config.key, fields, specNo, specimenCount);
+  const hasErrors = errors.length > 0;
+  const errorMap = {};
+  errors.forEach(e => { errorMap[e.field] = { msg: e.msg, type: 'error' }; });
+  warnings.forEach(w => { if (!errorMap[w.field]) errorMap[w.field] = { msg: w.msg, type: 'warning' }; });
+
+  const infoMsgs = getInfoMessages(config.key, specimenCount);
+  const groups = groupFields(config.fields);
+
   const handleAdd = () => {
+    if (hasErrors) { setShowErrors(true); return; }
     const results = config.calc(fields);
     onAdd({ specimen_no: specNo || `S-${Date.now() % 10000}`, fields, results });
     setFields({});
     setSpecNo('');
+    setShowErrors(false);
   };
+
+  const toggleSection = (title) => setOpenSections(prev => ({ ...prev, [title]: !prev[title] }));
 
   return (
     <div className="section">
@@ -201,28 +216,67 @@ function SpecimenForm({ config, onAdd }) {
       </div>
       <div className="section-body">
         <div className="formula-bar" style={{ marginBottom: 12 }}>{config.formula}</div>
-        <div className="form-grid">
-          <div className="form-group">
-            <label>Specimen No.</label>
-            <input value={specNo} onChange={e => setSpecNo(e.target.value)} placeholder="e.g. UCS-01" />
+
+        {showErrors && hasErrors && (
+          <div className="validation-banner">
+            {errors.length} required field{errors.length > 1 ? 's are' : ' is'} missing or invalid. Please fix before continuing.
           </div>
-          {config.fields.map(f => (
-            <div className="form-group" key={f.k}>
-              <label>{f.l}{f.u ? ` (${f.u})` : ''}</label>
-              {f.t === 'select' ? (
-                <select value={fields[f.k] || ''} onChange={e => upd(f.k, e.target.value)}>
-                  <option value="">— Select —</option>
-                  {f.opts.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              ) : (
-                <input type={f.t} value={fields[f.k] || ''} onChange={e => upd(f.k, e.target.value)}
-                  step={f.t === 'number' ? 'any' : undefined} placeholder={f.ph || ''} />
+        )}
+        {infoMsgs.map((m, i) => <div className="info-banner" key={i}>{m}</div>)}
+
+        {/* Specimen No */}
+        <div className={`form-group field-required ${showErrors && errorMap['_specNo'] ? 'field-error' : ''}`} style={{ marginBottom: 12 }}>
+          <label>Specimen No.</label>
+          <input value={specNo} onChange={e => setSpecNo(e.target.value)} placeholder="e.g. UCS-01" />
+          {showErrors && errorMap['_specNo'] && <div className="field-msg error">{errorMap['_specNo'].msg}</div>}
+        </div>
+
+        {/* Grouped fields */}
+        {groups.map(g => {
+          const isOpen = openSections[g.title] !== undefined ? openSections[g.title] : g.defaultOpen;
+          return (
+            <div className="form-section" key={g.title}>
+              <div className="form-section-header" onClick={() => toggleSection(g.title)}>
+                <h4>{g.title}</h4>
+                <span className={`form-section-chevron ${isOpen ? 'open' : ''}`}>▼</span>
+              </div>
+              {isOpen && (
+                <div className="form-grid">
+                  {g.fields.map(f => {
+                    const err = errorMap[f.k];
+                    const showErr = showErrors && err?.type === 'error';
+                    const showWarn = err?.type === 'warning' && fields[f.k];
+                    const isReq = isRequired(config.key, f.k);
+                    const helper = getFieldHelper(f.k);
+                    const hasVal = fields[f.k] !== undefined && fields[f.k] !== '';
+                    const isValid = hasVal && !err;
+                    return (
+                      <div className={`form-group ${isReq ? 'field-required' : ''} ${showErr ? 'field-error' : ''} ${showWarn ? 'field-warning' : ''}`} key={f.k}>
+                        <label>{f.l}{f.u ? ` (${f.u})` : ''}</label>
+                        {f.t === 'select' ? (
+                          <select value={fields[f.k] || ''} onChange={e => upd(f.k, e.target.value)}>
+                            <option value="">— Select —</option>
+                            {f.opts.map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input type={f.t} value={fields[f.k] || ''} onChange={e => upd(f.k, e.target.value)}
+                            step={f.t === 'number' ? 'any' : undefined} placeholder={f.ph || ''} />
+                        )}
+                        {helper && <div className="field-helper">{helper}</div>}
+                        {showErr && <div className="field-msg error">{err.msg}</div>}
+                        {showWarn && <div className="field-msg warning">{err.msg}</div>}
+                        {isValid && <div className="field-msg valid">✓</div>}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
-          ))}
-        </div>
+          );
+        })}
+
         <div style={{ marginTop: 12 }}>
-          <button className="btn btn-accent" onClick={handleAdd}>+ Add Specimen</button>
+          <button className={`btn btn-accent ${showErrors && hasErrors ? 'btn-disabled' : ''}`} onClick={handleAdd}>+ Add Specimen</button>
         </div>
       </div>
     </div>
@@ -282,45 +336,92 @@ function getResultLabel(config, k) {
 /* ===== RESULTS TABLE ===== */
 function ResultsTable({ specimens, config, selected, onSelect }) {
   if (!specimens.length) return null;
-  const resultKeys = Object.keys(specimens[0].results);
-  const dimFields = config.fields.filter(f => f.t === 'number').slice(0, 3);
+  const customCols = getTableColumns(config.key);
+
+  // Fallback to generic if no custom columns defined
+  if (!customCols) {
+    const resultKeys = Object.keys(specimens[0].results);
+    const dimFields = config.fields.filter(f => f.t === 'number').slice(0, 3);
+    return (
+      <div className="section">
+        <div className="section-header"><h3><span className="section-icon">{Icon.chart}</span> Results Summary</h3></div>
+        <div className="section-body">
+          <div className="results-table-wrap">
+            <table className="results-table">
+              <thead><tr><th>#</th><th>Specimen</th>
+                {dimFields.map(f => <th key={f.k}>{f.l} ({f.u})</th>)}
+                {resultKeys.map(k => {
+                  const lbl = getResultLabel(config, k);
+                  return <th key={k} style={k === config.primary.k ? { color: config.color } : {}}>{lbl.symbol}</th>;
+                })}
+              </tr></thead>
+              <tbody>{specimens.map((s, i) => (
+                <tr key={s.id || i} className={selected === i ? 'selected' : ''} onClick={() => onSelect(i)} style={{ cursor: 'pointer' }}>
+                  <td>{i + 1}</td><td>{s.specimen_no}</td>
+                  {dimFields.map(f => <td key={f.k}>{s.fields[f.k] ?? '—'}</td>)}
+                  {resultKeys.map(k => <td key={k} className={k === config.primary.k ? 'result-primary' : ''} style={k === config.primary.k ? { color: config.color } : {}}>{s.results[k] ?? '—'}</td>)}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Mohr-Coulomb summary for TXC/SHR
+  let summaryRow = null;
+  if (config.key === 'TXC' && specimens.length >= 2) {
+    const pairs = specimens.map(s => ({ s3: +(s.fields.confining_pressure || 0), s1: +(s.results.sigma1 || 0) }));
+    const n = pairs.length, sx = pairs.reduce((a, p) => a + p.s3, 0), sy = pairs.reduce((a, p) => a + p.s1, 0);
+    const sxy = pairs.reduce((a, p) => a + p.s3 * p.s1, 0), sx2 = pairs.reduce((a, p) => a + p.s3 * p.s3, 0);
+    const m = (n * sxy - sx * sy) / (n * sx2 - sx * sx), b = (sy - m * sx) / n;
+    if (m > 1) {
+      const phiR = Math.asin((m - 1) / (m + 1)), phi = phiR * 180 / Math.PI;
+      const c = b * (1 - Math.sin(phiR)) / (2 * Math.cos(phiR));
+      summaryRow = `Cohesion c = ${c.toFixed(2)} MPa | Friction Angle φ = ${phi.toFixed(1)}°`;
+    }
+  }
+  if (config.key === 'SHR' && specimens.length >= 3) {
+    const pts = specimens.map(s => ({ sn: +(s.results.sigma_n || 0), tp: +(s.results.tau_peak || 0) }));
+    const n = pts.length, sx = pts.reduce((a, p) => a + p.sn, 0), sy = pts.reduce((a, p) => a + p.tp, 0);
+    const sxy = pts.reduce((a, p) => a + p.sn * p.tp, 0), sx2 = pts.reduce((a, p) => a + p.sn * p.sn, 0);
+    const slope = (n * sxy - sx * sy) / (n * sx2 - sx * sx), intercept = (sy - slope * sx) / n;
+    const phi = Math.atan(slope) * 180 / Math.PI;
+    summaryRow = `Cohesion c = ${intercept.toFixed(2)} MPa | Friction Angle φ = ${phi.toFixed(1)}°`;
+  }
+
   return (
     <div className="section">
       <div className="section-header"><h3><span className="section-icon">{Icon.chart}</span> Results Summary</h3></div>
       <div className="section-body">
         <div className="results-table-wrap">
           <table className="results-table">
-            <thead>
-              <tr>
-                <th>#</th><th>Specimen</th>
-                {dimFields.map(f => <th key={f.k} style={{ textTransform: 'none' }}>{f.l} ({f.u})</th>)}
-                {resultKeys.map(k => {
-                  const lbl = getResultLabel(config, k);
-                  return (
-                    <th key={k} style={{ textTransform: 'none', ...(k === config.primary.k ? { color: config.color } : {}) }}>
-                      <div style={{ lineHeight: 1.3 }}>
-                        <div style={{ fontSize: '0.78em', opacity: 0.75, fontWeight: 500 }}>{lbl.name}</div>
-                        <div style={{ fontSize: '1.05em', fontWeight: 700, marginTop: 2 }}>{lbl.symbol}</div>
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
+            <thead><tr>
+              <th>#</th><th>Specimen</th>
+              {customCols.map(c => (
+                <th key={c.key} style={c.primary ? { color: config.color, textTransform: 'none' } : { textTransform: 'none' }}>{c.label}</th>
+              ))}
+            </tr></thead>
             <tbody>
               {specimens.map((s, i) => (
                 <tr key={s.id || i} className={selected === i ? 'selected' : ''} onClick={() => onSelect(i)} style={{ cursor: 'pointer' }}>
                   <td>{i + 1}</td>
                   <td>{s.specimen_no}</td>
-                  {dimFields.map(f => <td key={f.k}>{s.fields[f.k] ?? '—'}</td>)}
-                  {resultKeys.map(k => (
-                    <td key={k} className={k === config.primary.k ? 'result-primary' : ''}
-                      style={k === config.primary.k ? { color: config.color } : {}}>
-                      {s.results[k] ?? '—'}
-                    </td>
-                  ))}
+                  {customCols.map(c => {
+                    const val = c.getValue(s);
+                    const cc = c.colorClass ? c.colorClass(s) : '';
+                    return <td key={c.key} className={cc}>{val ?? '—'}</td>;
+                  })}
                 </tr>
               ))}
+              {summaryRow && (
+                <tr className="result-summary-row">
+                  <td colSpan={customCols.length + 2} style={{ textAlign: 'center', fontFamily: 'var(--mono)', fontSize: 12 }}>
+                    {summaryRow}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -344,6 +445,33 @@ function Statistics({ specimens, config }) {
     { l: 'Maximum', v: Math.max(...vals).toFixed(3) },
     { l: 'Count', v: vals.length },
   ];
+
+  let txcStats = null;
+  if (config.key === 'TXC' && specimens.length >= 2) {
+    const pairs = specimens.map(s => ({
+      s3: +(s.fields.confining_pressure || 0),
+      s1: +(s.results.sigma1 || 0)
+    })).filter(p => p.s3 !== undefined && p.s1 !== undefined);
+
+    if (pairs.length >= 2) {
+      const n = pairs.length;
+      const sumX = pairs.reduce((acc, p) => acc + p.s3, 0);
+      const sumY = pairs.reduce((acc, p) => acc + p.s1, 0);
+      const sumXY = pairs.reduce((acc, p) => acc + p.s3 * p.s1, 0);
+      const sumX2 = pairs.reduce((acc, p) => acc + p.s3 * p.s3, 0);
+
+      const m = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+      const b = (sumY - m * sumX) / n;
+
+      if (m > 1) {
+        const phiRad = Math.asin((m - 1) / (m + 1));
+        const phiDeg = phiRad * (180 / Math.PI);
+        const c = b * (1 - Math.sin(phiRad)) / (2 * Math.cos(phiRad));
+        txcStats = { phi: phiDeg, c: c };
+      }
+    }
+  }
+
   return (
     <div className="section">
       <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> Statistical Summary — {primaryLbl.name} ({primaryLbl.symbol}) ({config.primary.u})</h3></div>
@@ -356,6 +484,22 @@ function Statistics({ specimens, config }) {
             </div>
           ))}
         </div>
+        
+        {txcStats && (
+          <div style={{ marginTop: 16 }}>
+            <h4 style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'var(--mono)', margin: '8px 0', textTransform: 'uppercase' }}>Mohr-Coulomb Parameters (Linear Regression)</h4>
+            <div className="stats-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <div className="stat-card">
+                <div className="stat-label">Cohesion (c)</div>
+                <div className="stat-value" style={{ color: 'var(--accent)' }}>{txcStats.c.toFixed(2)} MPa</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label">Friction Angle (φ)</div>
+                <div className="stat-value" style={{ color: 'var(--accent)' }}>{txcStats.phi.toFixed(2)}°</div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -521,7 +665,6 @@ function Footer({ onPageChange }) {
         <a href="#params" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('params'); }}>Parameters</a>
         <a href="#entry" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('entry'); }}>Data Entry</a>
         <a href="#calc" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('calc'); }}>Calculations</a>
-        <a href="#report" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('report'); }}>Report</a>
       </nav>
     </footer>
   );
@@ -684,8 +827,6 @@ export default function App() {
         return <ParameterReference />;
       case 'calc':
         return <CalculationsEngine />;
-      case 'report':
-        return <ReportView project={project} allSpecimens={specimens} />;
       case 'viewer':
         return <DataViewer allSpecimens={specimens} />;
       case 'entry':
@@ -696,7 +837,7 @@ export default function App() {
             <div className="main-layout">
               <div className="left-panel">
                 <ApparatusSection apparatus={apparatus} onChange={handleApparatusChange} />
-                <SpecimenForm config={config} onAdd={handleAddSpecimen} />
+                <SpecimenForm config={config} onAdd={handleAddSpecimen} specimenCount={curSpecimens.length} />
                 <SpecimenList specimens={curSpecimens} config={config} selected={selectedIdx}
                   onSelect={setSelectedIdx} onDelete={handleDeleteSpecimen}
                   onUploadImage={(i) => setImageModal(i)} />

@@ -16,6 +16,7 @@ app.use('/api/project', require('./routes/project'));
 app.use('/api/apparatus', require('./routes/apparatus'));
 app.use('/api/specimens', require('./routes/specimens'));
 app.use('/api/export', require('./routes/exports'));
+app.use('/api/calculations', require('./routes/calculations'));
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

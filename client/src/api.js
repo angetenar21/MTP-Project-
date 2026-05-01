@@ -26,6 +26,10 @@ export const api = {
   updateRawRow: (rowId, data) => req(`/specimens/rawdata/${rowId}`, { method: 'PUT', body: data }),
   deleteRawRow: (rowId) => req(`/specimens/rawdata/${rowId}`, { method: 'DELETE' }),
 
+  getCalcHistory: () => req('/calculations/history'),
+  saveCalcHistory: (data) => req('/calculations/history', { method: 'POST', body: data }),
+  deleteCalcHistory: (id) => req(`/calculations/history/${id}`, { method: 'DELETE' }),
+
   exportCSV: (t) => `${BASE}/export/csv/${t}`,
   exportXML: (t) => `${BASE}/export/xml/${t}`,
   exportAGS: (t) => `${BASE}/export/ags/${t}`,

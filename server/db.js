@@ -64,6 +64,14 @@ db.exec(`
     data_json TEXT DEFAULT '{}',
     FOREIGN KEY (specimen_id) REFERENCES specimens(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS calculation_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    test_type TEXT NOT NULL,
+    dimensions_json TEXT DEFAULT '{}',
+    results_json TEXT DEFAULT '{}',
+    created_at TEXT DEFAULT (datetime('now'))
+  );
 `);
 
 // Ensure a default project exists

@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { api } from '../api';
 import { TEST_CONFIGS, getTestConfig } from '../testConfigs';
 import { Icon } from '../icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine } from 'recharts';
@@ -56,8 +57,14 @@ export default function CalculationsEngine() {
   const [parsed, setParsed] = useState(null);
   const [results, setResults] = useState(null);
   const [dims, setDims] = useState({});
+  const [history, setHistory] = useState([]);
+  const [calcSteps, setCalcSteps] = useState([]);
   const fileRef = useRef();
   const config = getTestConfig(testType);
+
+  useEffect(() => {
+    api.getCalcHistory().then(setHistory).catch(console.error);
+  }, []);
 
   const handleFile = (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -133,8 +140,11 @@ export default function CalculationsEngine() {
     for(let i=1;i<peakIdx;i++){ if(vols[i]<vols[i-1]&&stresses[i]>ucs*0.2){ciIdx=i;break;} }
     const sigCI = ciIdx>=0 ? stresses[ciIdx] : null;
 
-    // ── Build categorised results ──
+    // ── Build categorised results and steps ──
     const R = [];
+    const S = []; // Step-by-step calculations
+
+    S.push(`Initial Area (A₀) = π × (${D}/2)² = ${A0.toFixed(2)} mm²`);
 
     R.push({ cat:'Specimen Geometry', items:[
       {l:'Initial Cross-Section Area', s:'A₀', v:A0.toFixed(2), u:'mm²'},
@@ -162,6 +172,11 @@ export default function CalculationsEngine() {
           {l:'σ_ci / σc Ratio', s:'σ_ci/σc', v:(sigCI/ucs).toFixed(3), u:'—'},
         ]:[]),
       ]});
+      
+      S.push(`Peak Stress (σc) = Peak Load (${maxPressure.toFixed(2)} kN) × 1000 / A₀ (${A0.toFixed(2)} mm²) = ${ucs.toFixed(3)} MPa`);
+      S.push(`Volumetric Strain (εᵥ) at failure = εₐ (${axFail.toFixed(2)}) + 2 × εd (${latFail.toFixed(2)}) = ${volFail.toFixed(2)} ×10⁻⁵`);
+      if (Etan) S.push(`Tangent Modulus (E_tan) @ 50% σc = Δσ / Δε = ${Etan.toFixed(2)} GPa`);
+      if (nu) S.push(`Poisson's Ratio (ν) @ 50% σc = |Δεd / Δεₐ| = ${nu.toFixed(4)}`);
     }
 
     if (testType==='TST') {
@@ -172,6 +187,7 @@ export default function CalculationsEngine() {
         {l:'Peak Load', s:'P_max', v:maxPressure.toFixed(2), u:'kN'},
         {l:'t/D Ratio', s:'t/D', v:(t/D).toFixed(3), u:'—'},
       ]});
+      S.push(`Tensile Strength (σt) = 2 × P (${maxPressure.toFixed(2)} kN) / (π × D (${D} mm) × t (${t} mm)) = ${st.toFixed(3)} MPa`);
     }
 
     if (testType==='PLT') {
@@ -184,6 +200,9 @@ export default function CalculationsEngine() {
         {l:'Corrected Index', s:'Is(50)', v:Is50.toFixed(4), u:'MPa', p:true},
         {l:'Estimated UCS (×24)', s:'~σc', v:(24*Is50).toFixed(1), u:'MPa'},
       ]});
+      S.push(`Uncorrected Index (Is) = P (${maxPressure.toFixed(2)} kN) / Dₑ² (${De}²) = ${Is.toFixed(4)} MPa`);
+      S.push(`Size Correction Factor (F) = (Dₑ / 50)^0.45 = ((${De} / 50)^0.45) = ${F.toFixed(4)}`);
+      S.push(`Corrected Index Is(50) = Is (${Is.toFixed(4)}) × F (${F.toFixed(4)}) = ${Is50.toFixed(4)} MPa`);
     }
 
     if (testType==='TXC') {
@@ -199,6 +218,8 @@ export default function CalculationsEngine() {
         {l:'Tangent Modulus', s:'E_tan', v:Etan.toFixed(2), u:'GPa'},
         {l:"Poisson's Ratio", s:'ν', v:nu.toFixed(4), u:'—'},
       ]});
+      S.push(`Major Principal Stress (σ₁) = P / A₀ + σ₃ = (${maxPressure.toFixed(2)} kN / ${A0.toFixed(2)} mm²) + ${sigma3.toFixed(2)} MPa = ${s1.toFixed(3)} MPa`);
+      S.push(`Deviator Stress (Δσ) = σ₁ - σ₃ = ${s1.toFixed(3)} - ${sigma3.toFixed(2)} = ${dev.toFixed(3)} MPa`);
     }
 
     if (testType==='SHR') {
@@ -212,6 +233,8 @@ export default function CalculationsEngine() {
         {l:'Normal Load', s:'P_normal', v:normalLoad.toFixed(2), u:'kN'},
         {l:'Shear Area', s:'A', v:shearArea.toFixed(1), u:'mm²'},
       ]});
+      S.push(`Peak Shear Stress (τ) = P_shear (${maxPressure.toFixed(2)} kN) / Area (${shearArea.toFixed(1)} mm²) = ${tau.toFixed(3)} MPa`);
+      S.push(`Normal Stress (σₙ) = P_normal (${normalLoad.toFixed(2)} kN) / Area (${shearArea.toFixed(1)} mm²) = ${sig_n.toFixed(3)} MPa`);
     }
 
     if (testType==='IHI') {
@@ -219,9 +242,18 @@ export default function CalculationsEngine() {
       R.push({ cat:'Indentation Hardness', items:[
         {l:'Peak Load', s:'P', v:maxPressure.toFixed(2), u:'kN', p:true},
       ]});
+      S.push(`Peak Load (P) = ${maxPressure.toFixed(2)} kN`);
     }
 
     setResults(R);
+    setCalcSteps(S);
+
+    // Save to history automatically
+    api.saveCalcHistory({ test_type: testType, dimensions: dims, results: R })
+       .then(() => api.getCalcHistory())
+       .then(setHistory)
+       .catch(console.error);
+
   }, [parsed, dims, testType]);
 
   return (
@@ -278,6 +310,22 @@ export default function CalculationsEngine() {
         </div>):null;
       })()}
 
+      {calcSteps.length > 0 && (
+        <div className="section fade-in" style={{marginBottom:12, backgroundColor: 'rgba(79,156,249,0.05)', borderColor: 'rgba(79,156,249,0.2)'}}>
+          <div className="section-header"><h3><span className="section-icon">{Icon.list}</span> Step-by-Step Calculations</h3></div>
+          <div className="section-body">
+            <ul style={{ listStyleType: 'none', margin: 0, padding: 0, fontFamily: 'monospace', color: 'var(--text)', fontSize: '13px', lineHeight: '1.8' }}>
+              {calcSteps.map((step, idx) => (
+                <li key={idx} style={{ padding: '6px 0', borderBottom: idx !== calcSteps.length - 1 ? '1px dashed var(--border)' : 'none' }}>
+                  <span style={{ color: 'var(--accent)', marginRight: '8px' }}>[{idx + 1}]</span>
+                  {step}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {results&&results.map((g,gi)=>(
         <div className="section fade-in" key={gi} style={{marginBottom:12}}>
           <div className="section-header"><h3><span className="section-icon">{Icon.chart}</span> {g.cat}</h3></div>
@@ -294,6 +342,51 @@ export default function CalculationsEngine() {
           </div>
         </div>
       ))}
+
+      {results && (
+        <div style={{ marginTop: 16, display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+          <button className="btn btn-primary" onClick={() => {
+             const projId = 1; // Assuming default project for now
+             const specData = { test_type: testType, specimen_no: `CALC-${Date.now().toString().slice(-4)}`, fields_json: JSON.stringify(dims), results_json: JSON.stringify(results) };
+             api.createSpecimen(testType, specData).then(() => alert('Saved to Specimen Database!')).catch(console.error);
+          }}>{Icon.save} Save as Specimen</button>
+        </div>
+      )}
+
+      {/* History Section */}
+      {history.length > 0 && (
+        <div className="section" style={{ marginTop: 32 }}>
+          <div className="section-header"><h3><span className="section-icon">{Icon.list}</span> Calculation History Log</h3></div>
+          <div className="section-body">
+            <table className="raw-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Test Type</th>
+                  <th>Dimensions</th>
+                  <th>Primary Result</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map(h => (
+                  <tr key={h.id}>
+                    <td>{new Date(h.created_at).toLocaleString()}</td>
+                    <td>{h.test_type}</td>
+                    <td>{Object.entries(h.dimensions).map(([k,v]) => `${k}:${v}`).join(', ')}</td>
+                    <td>
+                      {h.results?.[1]?.items?.find(i => i.p)?.v || h.results?.[0]?.items?.[0]?.v} {h.results?.[1]?.items?.find(i => i.p)?.u}
+                    </td>
+                    <td>
+                      <button className="btn btn-icon" style={{color:'var(--red)'}} onClick={() => api.deleteCalcHistory(h.id).then(()=>setHistory(history.filter(x=>x.id!==h.id)))}>{Icon.trash}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {!parsed&&(
         <div className="empty-state">

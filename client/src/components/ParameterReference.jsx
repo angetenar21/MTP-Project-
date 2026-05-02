@@ -102,7 +102,6 @@ function ParamRow({ node, colors, expanded, onToggle }) {
         <td className="params-num">{n.id}</td>
         <td className="params-name">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span className="params-cat-dot" style={{ background: c.text }} />
             <span>{n.name}</span>
           </div>
         </td>

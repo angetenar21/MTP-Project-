@@ -9,21 +9,26 @@ import CalculationsEngine from './components/CalculationsEngine';
 import ReportView from './components/ReportView';
 import DataViewer from './components/DataViewer';
 import './index.css';
+import HomePage from './components/HomePage';
+import iitkLogo from './assets/iitk-logo.png';
+import { MOCK_SPECIMENS } from './data/mockSpecimens';
 
 const NAV_TABS = [
+  { key: 'home', label: 'Home', icon: 'box' },
   { key: 'methods', label: 'Test Methods', icon: 'list' },
   { key: 'params', label: 'Parameters', icon: 'book' },
   { key: 'entry', label: 'Data Entry', icon: 'edit' },
   { key: 'calc', label: 'Calculations', icon: 'calc' },
   { key: 'viewer', label: 'Data Viewer', icon: 'eye' },
+  { key: 'report', label: 'Report', icon: 'printer' },
 ];
 
 /* ===== HEADER ===== */
 function Header({ showProject, onToggleProject, theme, onToggleTheme, activePage, onPageChange }) {
   return (
-    <header className="header">
+    <header className="header no-print">
       <div className="header-left">
-        <div className="header-logo">IR</div>
+        <img src={iitkLogo} alt="IITK Logo" className="header-logo-img" />
         <div>
           <h1>ISRM Rock Laboratory Testing System</h1>
           <div className="header-subtitle">Digital Rock Mechanics Testing — ISRM Suggested Methods 2014</div>
@@ -46,7 +51,7 @@ function Header({ showProject, onToggleProject, theme, onToggleTheme, activePage
 /* ===== TOP NAV BAR ===== */
 function TopNav({ activePage, onPageChange }) {
   return (
-    <div className="top-nav">
+    <div className="top-nav no-print">
       {NAV_TABS.map(t => (
         <div key={t.key}
           className={`top-nav-item ${activePage === t.key ? 'active' : ''}`}
@@ -87,15 +92,14 @@ function ProjectInfoBar({ show, project, onChange }) {
         <Field label="Formation Code" k="formation_code" ph="e.g. GRW-01" />
         <Field label="Weathering & Alteration" k="weathering_alteration" ph="e.g. Moderate weathering; no alteration" />
         <Field label="Project Name" k="project_name" ph="e.g. Highway Tunnel Investigation" />
-        <Field label="Project Site" k="project_site" ph="e.g. Manali-Leh Highway, km 42" />
         <Field label="Orientation" k="orientation" ph="e.g. Bedding dip 30° NE" />
         <Field label="Sampling Method" k="sampling_method" type="select"
-          opts={['Drill hole sampling','Outcrop','Core','Other']} />
+          opts={['Drill hole sampling', 'Outcrop', 'Core', 'Other']} />
         <Field label="Sample Date" k="sample_date" type="date" />
-        <Field label="Tested By" k="tested_by" ph="e.g. Dr. Sharma" />
-        <Field label="Checked By" k="checked_by" ph="e.g. Prof. Verma" />
-        <Field label="Lab Name" k="lab_name" ph="e.g. Rock Mechanics Lab, IIT Roorkee" />
-        <Field label="Email" k="email" ph="e.g. lab@iitr.ac.in" />
+        <Field label="Tested By" k="tested_by" ph="e.g. Test Engineer" />
+        <Field label="Checked By" k="checked_by" ph="e.g. Lab Supervisor" />
+        <Field label="Lab Name" k="lab_name" ph="e.g. Rock Mechanics Lab" />
+        <Field label="Email" k="email" ph="e.g. lab@example.com" />
         <Field label="Accrediting Body" k="accrediting_body" ph="e.g. NABL" />
         <Field label="Remarks" k="remarks" type="textarea" full ph="Any additional notes about the project..." />
       </div>
@@ -127,7 +131,7 @@ function ProjectInfoBar({ show, project, onChange }) {
 /* ===== TAB BAR ===== */
 function TabBar({ active, onSelect, counts }) {
   return (
-    <div className="tab-bar">
+    <div className="tab-bar no-print">
       {TEST_CONFIGS.map(t => (
         <div key={t.key} className={`tab-item ${active === t.key ? 'active' : ''}`}
           style={active === t.key ? { borderBottomColor: t.color, color: t.color } : {}}
@@ -149,6 +153,20 @@ function TabBar({ active, onSelect, counts }) {
 function ApparatusSection({ apparatus, onChange }) {
   const [open, setOpen] = useState(false);
   const upd = (k, v) => onChange({ ...apparatus, [k]: v });
+  const F = ({ label, k, type = 'text', opts, full, ph, helper }) => (
+    <div className={`form-group${full ? ' full-width' : ''}`}>
+      <label>{label}</label>
+      {type === 'select' ? (
+        <select value={apparatus[k] || ''} onChange={e => upd(k, e.target.value)}>
+          <option value="">— Select —</option>
+          {opts.map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+      ) : (
+        <input type={type} value={apparatus[k] || ''} onChange={e => upd(k, e.target.value)} placeholder={ph || ''} />
+      )}
+      {helper && <div className="field-helper">{helper}</div>}
+    </div>
+  );
   return (
     <div className="section">
       <div className="section-header" onClick={() => setOpen(!open)}>
@@ -157,23 +175,41 @@ function ApparatusSection({ apparatus, onChange }) {
       </div>
       {open && (
         <div className="section-body">
+          <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', marginBottom: 10, textTransform: 'uppercase' }}>Machine Identification</div>
           <div className="form-grid">
-            <div className="form-group">
-              <label>Apparatus Name</label>
-              <input value={apparatus.apparatus_name || ''} onChange={e => upd('apparatus_name', e.target.value)} placeholder="e.g. Materials testing system" />
-            </div>
-            <div className="form-group">
-              <label>Apparatus Type</label>
-              <input value={apparatus.apparatus_type || ''} onChange={e => upd('apparatus_type', e.target.value)} placeholder="e.g. MTS 815.04" />
-            </div>
-            <div className="form-group full-width">
-              <label>Measuring Span</label>
-              <input value={apparatus.measuring_span || ''} onChange={e => upd('measuring_span', e.target.value)} placeholder="e.g. Axial force: 2600 kN" />
-            </div>
-            <div className="form-group full-width">
-              <label>Calibration Information</label>
-              <input value={apparatus.calibration_info || ''} onChange={e => upd('calibration_info', e.target.value)} placeholder="e.g. 0.5% of full scale range" />
-            </div>
+            <F label="Apparatus Name" k="apparatus_name" ph="e.g. Servo-controlled hydraulic testing machine" />
+            <F label="Manufacturer" k="manufacturer" ph="e.g. MTS Systems Corporation" />
+            <F label="Model / Type" k="apparatus_type" ph="e.g. MTS 815.04" />
+            <F label="Serial Number" k="serial_number" ph="e.g. SN-2019-00341"
+              helper="Required for ISRM traceability" />
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', margin: '14px 0 8px', textTransform: 'uppercase' }}>Machine Specifications</div>
+          <div className="form-grid">
+            <F label="Machine Capacity (kN)" k="machine_capacity" type="number" ph="e.g. 2600"
+              helper="Maximum axial load capacity of the frame" />
+            <F label="Machine Stiffness" k="machine_stiffness" ph="e.g. 2.6 GN/m (stiff frame)"
+              helper="Required for post-peak / CSS tests" />
+            <F label="Measuring Span / Range" k="measuring_span" ph="e.g. Axial: 0–2600 kN; Lateral: 0–100 kN" />
+            <F label="Load Cell Accuracy" k="load_cell_accuracy" ph="e.g. ±0.5% of indicated load"
+              helper="Typically ≤ 1% per ISRM" />
+            <F label="Platen Diameter (mm)" k="platen_diameter" type="number" ph="e.g. 54"
+              helper="Must be ≥ specimen diameter" />
+            <F label="Platen Hardness" k="platen_hardness" ph="e.g. HRC 58–60 (hardened steel)"
+              helper="ISRM: hardened steel platens required" />
+            <F label="Spherical Seat" k="spherical_seat" type="select" opts={['Yes — one seat (top)', 'Yes — two seats', 'No']}
+            />
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', margin: '14px 0 8px', textTransform: 'uppercase' }}>Calibration Records</div>
+          <div className="form-grid">
+            <F label="Last Calibration Date" k="calibration_date" type="date"
+              helper="Equipment must be within valid calibration period" />
+            <F label="Next Calibration Due" k="calibration_due" type="date" />
+            <F label="Calibration Certificate No." k="calibration_cert_no" ph="e.g. NABL/2024/0125"
+              helper="Issued by accredited calibration authority" />
+            <F label="Calibration Standard" k="calibration_standard" ph="e.g. ISO 7500-1 / ASTM E4"
+              helper="Governing calibration standard" />
+            <F label="Calibration Accuracy" k="calibration_info" ph="e.g. ±0.5% of full scale range"
+              helper="As stated on calibration certificate" />
           </div>
         </div>
       )}
@@ -188,6 +224,15 @@ function SpecimenForm({ config, onAdd, specimenCount }) {
   const [openSections, setOpenSections] = useState({ 'Specimen Geometry': true });
   const [showErrors, setShowErrors] = useState(false);
   const upd = (k, v) => setFields(prev => ({ ...prev, [k]: v }));
+
+  const handleAutofill = () => {
+    const mock = MOCK_SPECIMENS[config.key] && MOCK_SPECIMENS[config.key][0];
+    if (mock) {
+      setSpecNo(`${config.key}-${Date.now().toString().slice(-4)}`);
+      setFields(mock.f);
+      setShowErrors(false);
+    }
+  };
 
   const { errors, warnings } = validateSpecimen(config.key, fields, specNo, specimenCount);
   const hasErrors = errors.length > 0;
@@ -275,8 +320,9 @@ function SpecimenForm({ config, onAdd, specimenCount }) {
           );
         })}
 
-        <div style={{ marginTop: 12 }}>
+        <div style={{ marginTop: 12, display: 'flex', gap: '8px' }}>
           <button className={`btn btn-accent ${showErrors && hasErrors ? 'btn-disabled' : ''}`} onClick={handleAdd}>+ Add Specimen</button>
+          <button className="btn" onClick={handleAutofill}>Load Example</button>
         </div>
       </div>
     </div>
@@ -333,8 +379,17 @@ function getResultLabel(config, k) {
   return lbl;
 }
 
+function renderSymbol(sym) {
+  if (typeof sym !== 'string') return sym;
+  if (sym.includes('_')) {
+    const parts = sym.split('_');
+    return <>{parts[0]}<sub>{parts.slice(1).join('_')}</sub></>;
+  }
+  return sym;
+}
+
 /* ===== RESULTS TABLE ===== */
-function ResultsTable({ specimens, config, selected, onSelect }) {
+function ResultsTable({ specimens, config, selected, onSelect, onDelete }) {
   if (!specimens.length) return null;
   const customCols = getTableColumns(config.key);
 
@@ -352,14 +407,20 @@ function ResultsTable({ specimens, config, selected, onSelect }) {
                 {dimFields.map(f => <th key={f.k}>{f.l} ({f.u})</th>)}
                 {resultKeys.map(k => {
                   const lbl = getResultLabel(config, k);
-                  return <th key={k} style={k === config.primary.k ? { color: config.color } : {}}>{lbl.symbol}</th>;
+                  return <th key={k} style={k === config.primary.k ? { color: config.color } : {}}>{renderSymbol(lbl.symbol)}</th>;
                 })}
+                <th style={{ width: '40px' }}></th>
               </tr></thead>
               <tbody>{specimens.map((s, i) => (
                 <tr key={s.id || i} className={selected === i ? 'selected' : ''} onClick={() => onSelect(i)} style={{ cursor: 'pointer' }}>
                   <td>{i + 1}</td><td>{s.specimen_no}</td>
                   {dimFields.map(f => <td key={f.k}>{s.fields[f.k] ?? '—'}</td>)}
                   {resultKeys.map(k => <td key={k} className={k === config.primary.k ? 'result-primary' : ''} style={k === config.primary.k ? { color: config.color } : {}}>{s.results[k] ?? '—'}</td>)}
+                  <td style={{ textAlign: 'center' }}>
+                    <button className="icon-btn" style={{ background: 'transparent', border: 'none', color: 'var(--red)', cursor: 'pointer', padding: '4px' }} onClick={(e) => { e.stopPropagation(); onDelete(i); }}>
+                      {Icon.trash}
+                    </button>
+                  </td>
                 </tr>
               ))}</tbody>
             </table>
@@ -402,6 +463,7 @@ function ResultsTable({ specimens, config, selected, onSelect }) {
               {customCols.map(c => (
                 <th key={c.key} style={c.primary ? { color: config.color, textTransform: 'none' } : { textTransform: 'none' }}>{c.label}</th>
               ))}
+              <th style={{ width: '40px' }}></th>
             </tr></thead>
             <tbody>
               {specimens.map((s, i) => (
@@ -413,6 +475,11 @@ function ResultsTable({ specimens, config, selected, onSelect }) {
                     const cc = c.colorClass ? c.colorClass(s) : '';
                     return <td key={c.key} className={cc}>{val ?? '—'}</td>;
                   })}
+                  <td style={{ textAlign: 'center' }}>
+                    <button className="icon-btn" style={{ background: 'transparent', border: 'none', color: 'var(--red)', cursor: 'pointer', padding: '4px' }} onClick={(e) => { e.stopPropagation(); onDelete(i); }}>
+                      {Icon.trash}
+                    </button>
+                  </td>
                 </tr>
               ))}
               {summaryRow && (
@@ -474,7 +541,7 @@ function Statistics({ specimens, config }) {
 
   return (
     <div className="section">
-      <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> Statistical Summary — {primaryLbl.name} ({primaryLbl.symbol}) ({config.primary.u})</h3></div>
+      <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> Statistical Summary — {primaryLbl.name} ({renderSymbol(primaryLbl.symbol)}) ({config.primary.u})</h3></div>
       <div className="section-body">
         <div className="stats-grid">
           {stats.map(s => (
@@ -484,7 +551,7 @@ function Statistics({ specimens, config }) {
             </div>
           ))}
         </div>
-        
+
         {txcStats && (
           <div style={{ marginTop: 16 }}>
             <h4 style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'var(--mono)', margin: '8px 0', textTransform: 'uppercase' }}>Mohr-Coulomb Parameters (Linear Regression)</h4>
@@ -500,7 +567,64 @@ function Statistics({ specimens, config }) {
             </div>
           </div>
         )}
+        {config.key === 'TXC' && specimens.length >= 2 && (
+          <MohrCircleChart specimens={specimens} />
+        )}
       </div>
+    </div>
+  );
+}
+
+function MohrCircleChart({ specimens }) {
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !specimens.length) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width = canvas.parentElement.clientWidth;
+    const H = canvas.height = 300;
+    const pad = { t: 30, r: 20, b: 50, l: 60 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
+    ctx.fillRect(0, 0, W, H);
+
+    const maxS = Math.max(...specimens.map(s => +s.results.sigma1 || 0)) * 1.1 || 100;
+    const toX = v => pad.l + (v / maxS) * pw;
+    const toY = v => pad.t + ph - (v / (maxS / 2)) * ph;
+
+    // Axes
+    const cs = getComputedStyle(document.documentElement);
+    const themeMuted = cs.getPropertyValue('--muted').trim() || '#888';
+    ctx.strokeStyle = themeMuted;
+    ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, pad.t + ph);
+    ctx.lineTo(pad.l + pw, pad.t + ph); ctx.stroke();
+    ctx.fillStyle = themeMuted;
+    ctx.font = '10px Space Mono,monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('Normal Stress σ (MPa)', pad.l + pw / 2, H - 6);
+
+    // Draw Mohr circles
+    specimens.forEach((s, i) => {
+      const s3 = +(s.fields.confining_pressure || 0);
+      const s1 = +(s.results.sigma1 || 0);
+      const cx = (s1 + s3) / 2, r = (s1 - s3) / 2;
+      const px = toX(cx), py = toY(0);
+      const pr = (r / maxS) * pw;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, Math.PI, 0);
+      ctx.strokeStyle = `hsl(${i * 60 + 200},70%,60%)`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = `hsl(${i * 60 + 200},70%,60%)`;
+      ctx.font = '10px monospace';
+      ctx.fillText(`σ₃=${s3}`, toX(s3), py + 14);
+    });
+  }, [specimens]);
+  return (
+    <div style={{ marginTop: 16 }}>
+      <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--mono)', margin: '16px 0 6px', textTransform: 'uppercase' }}>Mohr Circle Diagram</div>
+      <canvas ref={canvasRef} style={{ width: '100%', borderRadius: 6, border: '1px solid var(--border)' }} />
     </div>
   );
 }
@@ -518,7 +642,7 @@ function DetailPanel({ specimen, config, rawData, onRawChange, onAddRow, onDelet
           const lbl = getResultLabel(config, k);
           return (
             <div className="detail-item" key={k}>
-              <span className="detail-item-label">{lbl.symbol} — {lbl.name}</span>
+              <span className="detail-item-label">{renderSymbol(lbl.symbol)} — {lbl.name}</span>
               <span className="detail-item-value" style={k === config.primary.k ? { color: config.color } : {}}>{v}</span>
             </div>
           );
@@ -657,15 +781,32 @@ function ExportBar({ testType }) {
 function Footer({ onPageChange }) {
   return (
     <footer className="app-footer no-print">
-      <div className="footer-copyright">
-        Copyright &copy; {new Date().getFullYear()} 21MI31041 Manish Yadav. MTP Project, Department of Mining Engineering, IIT Kharagpur.
+      <div className="footer-accent-line"></div>
+      <div className="footer-content">
+        <div className="footer-meta">
+          <div className="footer-credit">
+            <span className="footer-credit-label">Student</span>
+            <span className="footer-credit-value">Manish Yadav <span className="footer-roll">21MI31041</span></span>
+          </div>
+          <div className="footer-credit">
+            <span className="footer-credit-label">Under Guidance of</span>
+            <span className="footer-credit-value">Prof. A.K. Verma</span>
+          </div>
+        </div>
+        <nav className="footer-nav">
+          <a href="#methods" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('methods'); }}>Test Methods</a>
+          <a href="#params" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('params'); }}>Parameters</a>
+          <a href="#entry" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('entry'); }}>Data Entry</a>
+          <a href="#calc" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('calc'); }}>Calculations</a>
+          <a href="#viewer" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('viewer'); }}>Data Viewer</a>
+          <a href="#report" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('report'); }}>Report</a>
+        </nav>
+        <div className="footer-bottom">
+          <span>Copyright &copy; {new Date().getFullYear()} Manish Yadav. All rights reserved.</span>
+          <span className="footer-dot">·</span>
+          <span>ISRM Suggested Methods — Zheng et al. (2014)</span>
+        </div>
       </div>
-      <nav className="footer-nav">
-        <a href="#methods" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('methods'); }}>Test Methods</a>
-        <a href="#params" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('params'); }}>Parameters</a>
-        <a href="#entry" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('entry'); }}>Data Entry</a>
-        <a href="#calc" className="footer-nav-link" onClick={(e) => { e.preventDefault(); onPageChange('calc'); }}>Calculations</a>
-      </nav>
     </footer>
   );
 }
@@ -673,7 +814,7 @@ function Footer({ onPageChange }) {
 /* ===== MAIN APP ===== */
 export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
-  const [activePage, setActivePage] = useState('entry');
+  const [activePage, setActivePage] = useState('home');
   const [activeTab, setActiveTab] = useState('UCS');
   const [showProject, setShowProject] = useState(false);
   const [project, setProject] = useState({});
@@ -808,6 +949,7 @@ export default function App() {
 
   const handlePageChange = useCallback((page, testKey) => {
     setActivePage(page);
+    setShowProject(false);
     if (testKey) setActiveTab(testKey);
   }, []);
 
@@ -821,6 +963,10 @@ export default function App() {
 
   const renderPage = () => {
     switch (activePage) {
+      case 'home':
+        return <HomePage onNavigate={handlePageChange} />;
+      case 'report':
+        return <ReportView project={project} allSpecimens={specimens} />;
       case 'methods':
         return <TestMethodsTable onUseTest={(abbr) => { setActiveTab(abbr); setActivePage('entry'); }} />;
       case 'params':
@@ -835,7 +981,7 @@ export default function App() {
           <>
             <TabBar active={activeTab} onSelect={setActiveTab} counts={counts} />
             <div className="main-layout">
-              <div className="left-panel">
+              <div className="left-panel no-print">
                 <ApparatusSection apparatus={apparatus} onChange={handleApparatusChange} />
                 <SpecimenForm config={config} onAdd={handleAddSpecimen} specimenCount={curSpecimens.length} />
                 <SpecimenList specimens={curSpecimens} config={config} selected={selectedIdx}
@@ -850,7 +996,7 @@ export default function App() {
                     <p>Add specimens on the left panel to see results here.</p>
                   </div>
                 ) : (<>
-                  <ResultsTable specimens={curSpecimens} config={config} selected={selectedIdx} onSelect={setSelectedIdx} />
+                  <ResultsTable specimens={curSpecimens} config={config} selected={selectedIdx} onSelect={setSelectedIdx} onDelete={handleDeleteSpecimen} />
                   <Statistics specimens={curSpecimens} config={config} />
                   <DetailPanel specimen={selectedSpecimen} config={config} rawData={rawData}
                     onRawChange={handleRawChange} onAddRow={handleAddRawRow} onDeleteRow={handleDeleteRawRow} />
@@ -868,17 +1014,17 @@ export default function App() {
       <Header
         showProject={showProject} onToggleProject={() => setShowProject(!showProject)}
         theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        activePage={activePage} onPageChange={setActivePage}
+        activePage={activePage} onPageChange={handlePageChange}
       />
-      <TopNav activePage={activePage} onPageChange={setActivePage} />
+      <TopNav activePage={activePage} onPageChange={handlePageChange} />
       <ProjectInfoBar show={showProject} project={project} onChange={handleProjectChange} />
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1 }} onClick={() => showProject && setShowProject(false)}>
         {renderPage()}
       </div>
       {imageModal !== null && (
         <ImageModal onClose={() => setImageModal(null)} onUpload={handleUploadImage} />
       )}
-      <Footer onPageChange={setActivePage} />
+      <Footer onPageChange={handlePageChange} />
     </div>
   );
 }

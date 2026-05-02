@@ -5,10 +5,11 @@ export const TEST_CONFIGS = [
     fields:[
       {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
       {k:'height',l:'Height',u:'mm',t:'number', ph:'135.0'},
-      {k:'ends_flatness',l:'Ends Flatness',u:'mm',t:'number', ph:'0.02'},
+      {k:'ends_flatness',l:'Ends Flatness',u:'mm',t:'number', ph:'0.01'},
       {k:'sides_smoothness',l:'Sides Smoothness',u:'mm',t:'number', ph:'0.03'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.35'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'45'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'MPa/s',t:'number', ph:'0.5'},
       {k:'max_load',l:'Max Load (P)',u:'kN',t:'number', ph:'250'},
       {k:'axial_strain_fail',l:'Axial Strain at Failure',u:'mm/mm ×10⁻³',t:'number', ph:'3.5'},
@@ -22,15 +23,15 @@ export const TEST_CONFIGS = [
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
-      const D=+f.diameter||0, H=+f.height||0, P=+f.max_load||0;
+      const D=+f.diameter||0, P=+f.max_load||0;
       const A0=PI*(D/2)**2; // mm^2
       const ucs=A0?((P*1000)/A0):0; // P in kN -> P*1000 N. A0 in mm^2 -> A0*10^-6 m^2. N/m^2 = Pa. *10^-6 = MPa. Wait, P(kN)*1000/A0(mm^2) = MPa. Correct.
       return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3)};
     },
     primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
     resultLabels: {
-      'A0':  {name:'Initial Area',           symbol:'A₀'},
-      'ucs': {name:'Compressive Strength',    symbol:'σc'},
+      'A0':  {name:'Initial Area',           symbol:'A_0'},
+      'ucs': {name:'Compressive Strength',    symbol:'σ_c'},
     },
     rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
   },
@@ -41,11 +42,12 @@ export const TEST_CONFIGS = [
       {k:'height',l:'Height',u:'mm',t:'number', ph:'135.0'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.40'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'50'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'MPa/s',t:'number', ph:'0.5'},
       {k:'max_load',l:'Max Load (P)',u:'kN',t:'number', ph:'280'},
       {k:'axial_strain',l:'Axial Strain (εₐ)',u:'mm/mm ×10⁻³',t:'number', ph:'4.0'},
       {k:'diametric_strain',l:'Diametric Strain (εd)',u:'mm/mm ×10⁻³',t:'number', ph:'1.5'},
-      {k:'circumferential_strain',l:'Circumferential Strain (εc)',u:'mm/mm ×10⁻³',t:'number', ph:'3.0'},
+      {k:'circumferential_strain',l:'Circumferential Strain (εc)',u:'mm/mm ×10⁻³',t:'number', ph:'1.5'},
       {k:'youngs_modulus',l:"Young's Modulus (E)",u:'GPa',t:'number', ph:'42.0'},
       {k:'poissons_ratio',l:"Poisson's Ratio (ν)",u:'—',t:'number', ph:'0.28'},
       {k:'modulus_method',l:'Modulus Method',u:'—',t:'select',opts:['Tangent','Average','Secant']},
@@ -65,9 +67,9 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
     resultLabels: {
-      'A0':               {name:'Initial Area',           symbol:'A₀'},
-      'ucs':              {name:'Compressive Strength',    symbol:'σc'},
-      'volumetric_strain': {name:'Volumetric Strain',      symbol:'εᵥ'},
+      'A0':               {name:'Initial Area',           symbol:'A_0'},
+      'ucs':              {name:'Compressive Strength',    symbol:'σ_c'},
+      'volumetric_strain': {name:'Volumetric Strain',      symbol:'ε_v'},
       'poissons_ratio':   {name:"Poisson's Ratio",        symbol:'ν'},
     },
     rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
@@ -77,18 +79,26 @@ export const TEST_CONFIGS = [
     fields:[
       {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
       {k:'height',l:'Height',u:'mm',t:'number', ph:'135.0'},
-      {k:'max_load',l:'Max Load (P)',u:'kN',t:'number', ph:'280'},
+      {k:'stress_1', l:'Stress σ₁ (lower)',  u:'MPa', t:'number', ph:'10.0'},
+      {k:'stress_2', l:'Stress σ₂ (upper)',  u:'MPa', t:'number', ph:'40.0'},
+      {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
+      {k:'axial_strain_1',   l:'Axial Strain ε₁',   u:'mm/mm', t:'number', ph:'0.0005'},
+      {k:'axial_strain_2',   l:'Axial Strain ε₂',   u:'mm/mm', t:'number', ph:'0.0020'},
+      {k:'lateral_strain_1', l:'Lateral Strain ε₁', u:'mm/mm', t:'number', ph:'0.0002'},
+      {k:'lateral_strain_2', l:'Lateral Strain ε₂', u:'mm/mm', t:'number', ph:'0.0007'},
     ],
     calc(f){
-      const D=+f.diameter||0, P=+f.max_load||0;
-      const A0=PI*(D/2)**2;
-      const ucs=A0?((P*1000)/A0):0;
-      return {A0:+A0.toFixed(2), ucs:+ucs.toFixed(3)};
+      const ds = +f.stress_2 - +f.stress_1;
+      const dea = +f.axial_strain_2 - +f.axial_strain_1;
+      const del = +f.lateral_strain_2 - +f.lateral_strain_1;
+      const E = dea ? (ds / dea) / 1000 : 0;    // GPa
+      const nu = dea ? Math.abs(del / dea) : 0;
+      return { E: +E.toFixed(3), nu: +nu.toFixed(4) };
     },
-    primary:{k:'ucs',l:'Compressive Strength',u:'MPa'},
+    primary: { k:'E', l:"Young's Modulus", u:'GPa' },
     resultLabels: {
-      'A0':  {name:'Initial Area',           symbol:'A₀'},
-      'ucs': {name:'Compressive Strength',    symbol:'σc'},
+      'E': {name:"Young's Modulus", symbol:'E'},
+      'nu': {name:"Poisson's Ratio", symbol:'ν'},
     },
     rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
   },
@@ -101,6 +111,7 @@ export const TEST_CONFIGS = [
       {k:'max_load',l:'Axial Load at Failure (P)',u:'kN',t:'number', ph:'420'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.50'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'60'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'MPa/s',t:'number', ph:'0.5'},
       {k:'friction_angle',l:'Friction Angle (φ)',u:'°',t:'number', ph:'35'},
       {k:'cohesion',l:'Cohesion (c)',u:'MPa',t:'number', ph:'12.0'},
@@ -120,8 +131,8 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'sigma1',l:'Major Principal Stress',u:'MPa'},
     resultLabels: {
-      'A0':        {name:'Initial Area',           symbol:'A₀'},
-      'sigma1':    {name:'Major Principal Stress',  symbol:'σ₁'},
+      'A0':        {name:'Initial Area',           symbol:'A_0'},
+      'sigma1':    {name:'Major Principal Stress',  symbol:'σ_1'},
       'deviatoric':{name:'Deviatoric Stress',       symbol:'Δσ'},
       'tau':       {name:'Shear Stress',            symbol:'τ'},
     },
@@ -131,12 +142,13 @@ export const TEST_CONFIGS = [
     formula:'Iₛ = P/Dₑ²   |   F = (Dₑ/50)⁰·⁴⁵   |   Iₛ₍₅₀₎ = Iₛ×F   |   UCS ≈ 24×Iₛ₍₅₀₎',
     fields:[
       {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
-      {k:'de',l:'Distance between platens (Dₑ)',u:'mm',t:'number', ph:'50.0'},
+      {k:'de',l:'Equivalent Diameter (Dₑ)',u:'mm',t:'number', ph:'54.0'},
       {k:'width',l:'Width (W)',u:'mm',t:'number', ph:'50.0'},
       {k:'failure_load',l:'Failure Load (P)',u:'kN',t:'number', ph:'12.5'},
       {k:'test_type_plt',l:'Test Type',u:'—',t:'select',opts:['Diametral','Axial','Block','Irregular Lump']},
       {k:'anisotropic',l:'Anisotropic Rock',u:'—',t:'select',opts:['Yes','No']},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.30'},
+      {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
@@ -154,12 +166,12 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'Is50',l:'Corrected Point Load Index',u:'MPa'},
     resultLabels: {
-      'Is':            {name:'Uncorrected Index',       symbol:'Iₛ'},
+      'Is':            {name:'Uncorrected Index',       symbol:'I_s'},
       'F':             {name:'Size Correction Factor',  symbol:'F'},
-      'Is50':          {name:'Corrected Index',          symbol:'Iₛ₍₅₀₎'},
-      'estimated_UCS': {name:'Estimated UCS',            symbol:'σc'},
+      'Is50':          {name:'Corrected Index',          symbol:'I_s(50)'},
+      'estimated_UCS': {name:'Estimated UCS',            symbol:'σ_c'},
     },
-    rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
+    rawCols:['Time (s)','Load (kN)','De (mm)','Is (MPa)','Is(50) (MPa)'],
   },
   { key:'TST', name:'Tensile Strength (Brazilian Disc)', color:'#3ecf8e',
     formula:'σₜ = 2P / (π · D · t)',
@@ -169,6 +181,7 @@ export const TEST_CONFIGS = [
       {k:'failure_load',l:'Failure Load (P)',u:'kN',t:'number', ph:'18.0'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.25'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'40'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'kN/s',t:'number', ph:'0.2'},
       {k:'failure_mode',l:'Failure Mode',u:'—',t:'select',opts:['Central split','Shear','Other']},
       {k:'test_duration',l:'Test Duration',u:'hours',t:'number', ph:'0.25'},
@@ -181,7 +194,7 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'sigma_t',l:'Tensile Strength',u:'MPa'},
     resultLabels: {
-      'sigma_t': {name:'Tensile Strength', symbol:'σₜ'},
+      'sigma_t': {name:'Tensile Strength', symbol:'σ_t'},
     },
     rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
   },
@@ -195,6 +208,8 @@ export const TEST_CONFIGS = [
       {k:'normal_displacement',l:'Normal Displacement',u:'mm',t:'number', ph:'0.15'},
       {k:'shear_displacement',l:'Shear Displacement',u:'mm',t:'number', ph:'2.5'},
       {k:'consolidation',l:'Consolidation done',u:'—',t:'select',opts:['Yes','No']},
+      {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
+      {k:'test_duration', l:'Test Duration', u:'hours', t:'number', ph:'1.0'},
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
@@ -207,9 +222,9 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'tau_peak',l:'Peak Shear Stress',u:'MPa'},
     resultLabels: {
-      'sigma_n':     {name:'Normal Stress',           symbol:'σₙ'},
-      'tau_peak':    {name:'Peak Shear Stress',       symbol:'τₚ'},
-      'tau_residual':{name:'Residual Shear Stress',   symbol:'τᵣ'},
+      'sigma_n':     {name:'Normal Stress',           symbol:'σ_n'},
+      'tau_peak':    {name:'Peak Shear Stress',       symbol:'τ_p'},
+      'tau_residual':{name:'Residual Shear Stress',   symbol:'τ_r'},
       'phi':         {name:'Friction Angle',           symbol:'φ'},
     },
     rawCols:['Time (s)','Normal Disp (mm)','Shear Disp (mm)','Normal Stress (MPa)','Shear Stress (MPa)'],
@@ -223,6 +238,7 @@ export const TEST_CONFIGS = [
       {k:'penetration_depth',l:'Penetration Depth',u:'mm',t:'number', ph:'0.8'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.20'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'35'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'kN/s',t:'number', ph:'0.1'},
       {k:'failure_mode',l:'Failure Mode',u:'—',t:'select',opts:['Crushing','Chipping','Other']},
       {k:'test_duration',l:'Test Duration',u:'hours',t:'number', ph:'0.3'},
@@ -237,22 +253,23 @@ export const TEST_CONFIGS = [
     resultLabels: {
       'IHI': {name:'Indentation Hardness Index', symbol:'IHI'},
     },
-    rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
+    rawCols:['Time (s)','Load (kN)','Penetration Depth (mm)','IHI (kN/mm)'],
   },
   { key:'BPS', name:'Block Punch Strength Index', color:'#facc15',
-    formula:'IBPS = P / Aₚ   |   IBPS* = IBPS × F',
+    formula:'IBPS = P / (π·Dp·t)   |   IBPS* = IBPS × F',
     fields:[
       {k:'diameter',l:'Diameter (D)',u:'mm',t:'number', ph:'54.0'},
       {k:'thickness',l:'Thickness (t)',u:'mm',t:'number', ph:'10.0'},
       {k:'failure_load',l:'Failure Load (P)',u:'kN',t:'number', ph:'15.0'},
-      {k:'punch_diameter',l:'Punch Diameter',u:'mm',t:'number', ph:'20.0'},
+      {k:'punch_diameter',l:'Punch Diameter (Dp)',u:'mm',t:'number', ph:'20.0'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.30'},
       {k:'loading_direction',l:'Loading Direction',u:'—',t:'select',opts:['Strongest','Weakest','Other']},
+      {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
-      const D=+f.diameter||0, P=+f.failure_load||0, Pd=+f.punch_diameter||0;
-      const Ap=PI*(Pd/2)**2;
+      const D=+f.diameter||0, t=+f.thickness||0, P=+f.failure_load||0, Pd=+f.punch_diameter||0;
+      const Ap=PI*Pd*t; // Shear area of the punch plug
       const ibps=Ap?(P*1000)/Ap:0;
       const sf=D?Math.pow(50/D,0.45):0;
       const corrected=ibps*sf;
@@ -260,12 +277,12 @@ export const TEST_CONFIGS = [
     },
     primary:{k:'IBPS_corrected',l:'Corrected IBPS',u:'MPa'},
     resultLabels: {
-      'A_punch':          {name:'Punch Area',              symbol:'Aₚ'},
+      'A_punch':          {name:'Punch Area',              symbol:'A_p'},
       'IBPS_uncorrected': {name:'Uncorrected IBPS',        symbol:'IBPS'},
       'size_factor':      {name:'Size Correction Factor',  symbol:'F'},
       'IBPS_corrected':   {name:'Corrected IBPS',          symbol:'IBPS*'},
     },
-    rawCols:['Time (s)','Pressure (kN)','Axial Strain (×10⁻⁵)','Lateral Strain (×10⁻⁵)','Stress (MPa)'],
+    rawCols:['Time (s)','Load (kN)','Displacement (mm)','Punch Stress (MPa)'],
   },
   { key:'SWL', name:'Swelling Rock Test', color:'#6ee7b7',
     formula:'εcs = ΔL/L₀ (compensated)   |   εₙₛ = ΔL/L₀ (non-compensated)',
@@ -283,6 +300,7 @@ export const TEST_CONFIGS = [
       {k:'test_temperature',l:'Test Temperature',u:'°C',t:'number', ph:'22'},
       {k:'immersion_water',l:'Immersion Water Type',u:'',t:'text', ph:'Distilled water'},
       {k:'seating_load',l:'Seating Load',u:'kN',t:'number', ph:'0.01'},
+      {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
     ],
     calc(f){
@@ -296,8 +314,8 @@ export const TEST_CONFIGS = [
     primary:{k:'epsilon_cs',l:'Compensated Strain',u:'%'},
     resultLabels: {
       'A':          {name:'Area',                    symbol:'A'},
-      'epsilon_cs': {name:'Compensated Strain',      symbol:'εcs'},
-      'epsilon_ns': {name:'Non-compensated Strain',  symbol:'εₙₛ'},
+      'epsilon_cs': {name:'Compensated Strain',      symbol:'ε_cs'},
+      'epsilon_ns': {name:'Non-compensated Strain',  symbol:'ε_ns'},
     },
     rawCols:['Time (s)','Strain Value (×10⁻⁵)'],
   },
@@ -310,30 +328,32 @@ export const TEST_CONFIGS = [
       {k:'notch_length',l:'Notch Length (a)',u:'mm',t:'number', ph:'12.5'},
       {k:'max_load',l:'Max Load (Pmax)',u:'kN',t:'number', ph:'4.5'},
       {k:'load_at_eval',l:'Load at Evaluation Point',u:'kN',t:'number', ph:'4.2'},
+            {k:'loading_orientation', l:'Loading Orientation', u:'°', t:'number', ph:'90'},
       {k:'loading_rate',l:'Loading Rate',u:'kN/s',t:'number', ph:'0.1'},
       {k:'youngs_modulus',l:"Young's Modulus (E)",u:'GPa',t:'number', ph:'45.0'},
       {k:'poissons_ratio',l:"Poisson's Ratio (ν)",u:'—',t:'number', ph:'0.25'},
       {k:'water_content',l:'Water Content',u:'%',t:'number', ph:'0.30'},
       {k:'saturation_degree',l:'Saturation Degree',u:'%',t:'number', ph:'40'},
       {k:'test_date',l:'Test Date',u:'—',t:'date'},
+      {k:'work_of_fracture', l:'Work of Fracture (Wf)', u:'N·m', t:'number', ph:'0.045'},
     ],
     calc(f){
       const B=+f.thickness||0, W=+f.height||0, a=+f.notch_length||0, Pmax=+f.max_load||0;
       const aW=W?a/W:0;
       // ISRM geometry correction factor for short rod / chevron bend
       const faw = W ? 2.9*(aW**0.5) - 4.6*(aW**1.5) + 21.8*(aW**2.5) - 37.6*(aW**3.5) + 38.7*(aW**4.5) : 0;
-      const sqrtW = Math.sqrt(W/1000); // convert mm to m
-      const KIc = (B && sqrtW) ? ((Pmax*1000) / (B * sqrtW)) * faw / 1e6 : 0;
-      // Total work of fracture (simplified)
-      const Wf = 0; // requires area under load-displacement curve
+      const sqrtW_m = Math.sqrt(W/1000); // convert mm to m
+      const B_m = B / 1000; // convert mm to m
+      const KIc = (B_m && sqrtW_m) ? (((Pmax*1000) / (B_m * sqrtW_m)) * faw) / 1e6 : 0; // MPa.m^0.5
+      const Wf = +f.work_of_fracture || 0;
       return {a_over_W:+aW.toFixed(4), f_aW:+faw.toFixed(4), KIc:+KIc.toFixed(4), Wf:+Wf.toFixed(4)};
     },
     primary:{k:'KIc',l:'Fracture Toughness',u:'MPa·m⁰·⁵'},
     resultLabels: {
       'a_over_W': {name:'Notch Ratio',          symbol:'a/W'},
       'f_aW':     {name:'Geometry Factor',       symbol:'f(a/W)'},
-      'KIc':      {name:'Fracture Toughness',    symbol:'KIc'},
-      'Wf':       {name:'Work of Fracture',      symbol:'Wf'},
+      'KIc':      {name:'Fracture Toughness',    symbol:'K_Ic'},
+      'Wf':       {name:'Work of Fracture',      symbol:'W_f'},
     },
     rawCols:['Time (s)','Load (kN)','CMOD (mm)','Displacement (mm)'],
   },

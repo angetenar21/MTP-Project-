@@ -1,25 +1,47 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { TEST_CONFIGS, getTestConfig } from '../testConfigs';
 import { Icon } from '../icons';
 import { api } from '../api';
 
-// Mock data for "Longyou_Sandstone_J3_UCS" when no saved records exist
-const MOCK_RAW_DATA = Array.from({ length: 20 }, (_, j) => {
-  const frac = j / 19;
-  const peakStress = 17.5;
-  const stress = frac < 0.9 ? peakStress * frac / 0.9 : peakStress * (1 - (frac - 0.9) * 3);
-  const A0 = Math.PI * 25 * 25;
-  return {
-    id: j + 1,
-    data: {
-      'Time (s)': +(j * 540 / 19).toFixed(1),
-      'Pressure (kN)': +Math.max(0, stress * A0 / 1000).toFixed(2),
-      'Axial Strain (×10⁻⁵)': +(frac * 500).toFixed(2),
-      'Lateral Strain (×10⁻⁵)': +(-frac * 500 * 0.32).toFixed(2),
-      'Stress (MPa)': +Math.max(0, stress).toFixed(3),
+function generateMockData(config) {
+  const cols = config.rawCols || [];
+  const key = config.key;
+  return Array.from({ length: 25 }, (_, j) => {
+    const frac = j / 24;
+    const data = {};
+    if (key === 'UCS' || key === 'CSS' || key === 'YMP' || key === 'TXC' || key === 'TST') {
+      const peak = key === 'TXC' ? 85 : key === 'TST' ? 8.5 : 45;
+      const s = frac < 0.85 ? peak * frac / 0.85 : peak * Math.max(0, 1 - (frac - 0.85) * 4);
+      data[cols[0]] = +(j * 20).toFixed(1);
+      data[cols[1]] = +(Math.max(0, s * Math.PI * 27 * 27 / 1000)).toFixed(2);
+      data[cols[2]] = +(frac * 450).toFixed(2);
+      data[cols[3]] = +(-frac * 450 * 0.28).toFixed(2);
+      data[cols[4]] = +Math.max(0, s).toFixed(3);
+    } else if (key === 'SHR') {
+      const tau = frac < 0.6 ? 12 * frac / 0.6 : 12 * Math.max(0.3, 1 - (frac - 0.6) * 1.2);
+      data[cols[0]] = +(j * 15).toFixed(1);
+      data[cols[1]] = +(frac * 0.3).toFixed(3);
+      data[cols[2]] = +(frac * 5).toFixed(2);
+      data[cols[3]] = +(5.0).toFixed(2);
+      data[cols[4]] = +tau.toFixed(3);
+    } else if (key === 'FRT') {
+      const ld = frac < 0.4 ? 4.5 * frac / 0.4 : 4.5 * Math.max(0, 1 - (frac - 0.4) * 1.2);
+      data[cols[0]] = +(j * 10).toFixed(1);
+      data[cols[1]] = +Math.max(0, ld).toFixed(3);
+      data[cols[2]] = +(frac * 1.2).toFixed(3);
+      data[cols[3]] = +(frac * 0.8).toFixed(3);
+    } else if (key === 'SWL') {
+      data[cols[0]] = +(j * 3600).toFixed(0);
+      data[cols[1]] = +(200 * (1 - Math.exp(-frac * 3))).toFixed(2);
+    } else {
+      cols.forEach((c, idx) => {
+        if (c.toLowerCase().includes('time')) data[c] = +(j * 5).toFixed(1);
+        else data[c] = +(frac * (20 + idx * 10)).toFixed(2);
+      });
     }
-  };
-});
+    return { id: j + 1, data };
+  });
+}
 
 export default function DataViewer({ allSpecimens }) {
   const [testType, setTestType] = useState('UCS');
@@ -29,7 +51,7 @@ export default function DataViewer({ allSpecimens }) {
   const [view, setView] = useState('results');
 
   const config = getTestConfig(testType);
-  const specimens = allSpecimens[testType] || [];
+  const specimens = useMemo(() => allSpecimens[testType] || [], [allSpecimens, testType]);
 
   const selectedSpec = useMemo(() => {
     if (!selectedSpecId) return specimens[0] || null;
@@ -42,21 +64,20 @@ export default function DataViewer({ allSpecimens }) {
         if (data && data.length > 0) {
           setRawData(data);
         } else {
-          // Fall back to mock data
-          setRawData(MOCK_RAW_DATA);
+          setRawData(generateMockData(config));
         }
-      }).catch(() => setRawData(MOCK_RAW_DATA));
-      setPage(0);
+        setPage(0);
+      }).catch(() => { setRawData(generateMockData(config)); setPage(0); });
     } else {
-      setRawData(MOCK_RAW_DATA);
+      setRawData(generateMockData(config));
+      setPage(0);
     }
-  }, [selectedSpec]);
+  }, [selectedSpec, config]);
 
   const PAGE_SIZE = 50;
   const totalPages = Math.ceil(rawData.length / PAGE_SIZE);
   const pagedData = rawData.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
-  // Generate record name: ProjectSite_RockType_FormationCode_TestMethod
   const recordName = selectedSpec
     ? `Longyou_Sandstone_J3_${testType}_${selectedSpec.specimen_no}`
     : `Longyou_Sandstone_J3_${testType}`;
@@ -66,7 +87,7 @@ export default function DataViewer({ allSpecimens }) {
     const cols = config.rawCols;
     let csv = cols.join(',') + '\n';
     rawData.forEach(r => {
-      csv += cols.map(c => `"${(r.data[c] || '').toString().replace(/"/g, '""')}"`).join(',') + '\n';
+      csv += cols.map(c => `"${(r.data[c] !== undefined && r.data[c] !== null ? r.data[c] : '').toString().replace(/"/g, '""')}"`).join(',') + '\n';
     });
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -110,7 +131,7 @@ export default function DataViewer({ allSpecimens }) {
               {specimens.map(s => (
                 <option key={s.id} value={s.id}>{s.specimen_no}</option>
               ))}
-              {specimens.length === 0 && <option value="">Longyou_Sandstone_J3_UCS (mock)</option>}
+              {specimens.length === 0 && <option value="">Demo Mode (mock data)</option>}
             </select>
           </div>
           <div className="form-group" style={{ justifyContent: 'flex-end' }}>
@@ -130,7 +151,7 @@ export default function DataViewer({ allSpecimens }) {
       {view === 'results' && (
         <div className="section fade-in">
           <div className="section-header">
-            <h3><span className="section-icon">{Icon.chart}</span> Specimen: {selectedSpec ? selectedSpec.specimen_no : 'LY-UCS-01 (mock)'}</h3>
+            <h3><span className="section-icon">{Icon.chart}</span> Specimen: {selectedSpec ? selectedSpec.specimen_no : `Demo ${testType} Specimen`}</h3>
           </div>
           <div className="section-body">
             {selectedSpec ? (
@@ -166,15 +187,13 @@ export default function DataViewer({ allSpecimens }) {
                 )}
               </>
             ) : (
-              <div className="detail-grid">
-                <div className="detail-item"><span className="detail-item-label">Diameter (mm)</span><span className="detail-item-value">50.0</span></div>
-                <div className="detail-item"><span className="detail-item-label">Height (mm)</span><span className="detail-item-value">100.0</span></div>
-                <div className="detail-item"><span className="detail-item-label">Ends Flatness (mm)</span><span className="detail-item-value">0.02</span></div>
-                <div className="detail-item"><span className="detail-item-label">Sides Smoothness (mm)</span><span className="detail-item-value">0.30</span></div>
-                <div className="detail-item"><span className="detail-item-label">Water Content (%)</span><span className="detail-item-value">2.1</span></div>
-                <div className="detail-item"><span className="detail-item-label">UCS (MPa)</span><span className="detail-item-value" style={{ color: config.color }}>17.5</span></div>
-                <div className="detail-item"><span className="detail-item-label">Young's Modulus (GPa)</span><span className="detail-item-value">36.14</span></div>
-                <div className="detail-item"><span className="detail-item-label">Poisson's Ratio</span><span className="detail-item-value">0.32</span></div>
+              <div className="empty-state" style={{ padding: 30 }}>
+                <p>No real records exist for this test type. To see proper results, create a test record in the "Calculations" section.</p>
+                <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', textAlign: 'left', width: '100%', maxWidth: '400px' }}>
+                  {config.fields.slice(0, 4).map(f => (
+                    <div className="detail-item" key={f.k}><span className="detail-item-label">{f.l}</span><span className="detail-item-value">{f.ph || '—'}</span></div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -202,7 +221,7 @@ export default function DataViewer({ allSpecimens }) {
                       {pagedData.map((row, ri) => (
                         <tr key={row.id || ri}>
                           {config.rawCols.map((c, ci) => (
-                            <td key={ci}>{row.data[c] || ''}</td>
+                            <td key={ci}>{row.data[c] !== undefined && row.data[c] !== null ? row.data[c] : ''}</td>
                           ))}
                         </tr>
                       ))}
@@ -222,10 +241,10 @@ export default function DataViewer({ allSpecimens }) {
         </div>
       )}
 
-      {/* Chart View — simple canvas chart using raw data */}
+      {/* Chart View */}
       {view === 'chart' && (
         <div className="section fade-in">
-          <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> Stress-Strain Chart</h3></div>
+          <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> {config.name} Chart</h3></div>
           <div className="section-body">
             {rawData.length < 2 ? (
               <div className="empty-state" style={{ padding: 30 }}>
@@ -241,100 +260,203 @@ export default function DataViewer({ allSpecimens }) {
   );
 }
 
-/* Simple canvas-based chart for Data Viewer */
 function DataViewerChart({ rawData, config }) {
-  const canvasRef = useState(null);
-  const [ref, setRef] = useState(null);
+  const canvasRef = useRef(null);
 
   useEffect(() => {
-    if (!ref || !rawData.length) return;
-    const ctx = ref.getContext('2d');
-    const W = ref.width = ref.parentElement.clientWidth;
-    const H = ref.height = 320;
-    const pad = { t: 30, r: 20, b: 50, l: 60 };
+    const canvas = canvasRef.current;
+    if (!canvas || !rawData.length) return;
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.parentElement.clientWidth;
+    const cssH = 380;
+    canvas.width = cssW * dpr;
+    canvas.height = cssH * dpr;
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    ctx.scale(dpr, dpr);
+    const W = cssW;
+    const H = cssH;
+    const pad = { t: 44, r: 30, b: 62, l: 72 };
     const pw = W - pad.l - pad.r;
     const ph = H - pad.t - pad.b;
 
-    const stressKey = config.rawCols.find(c => c.toLowerCase().includes('stress')) || config.rawCols[4];
-    const axialKey = config.rawCols.find(c => c.toLowerCase().includes('axial')) || config.rawCols[2];
-    const lateralKey = config.rawCols.find(c => c.toLowerCase().includes('lateral')) || config.rawCols[3];
+    const cols = config.rawCols;
+    const key = config.key;
+    let lines, xLabel, yLabel, title;
 
-    const stresses = rawData.map(r => +(r.data[stressKey] || 0));
-    const axials = rawData.map(r => +(r.data[axialKey] || 0));
-    const laterals = rawData.map(r => Math.abs(+(r.data[lateralKey] || 0)));
+    if (key === 'UCS' || key === 'CSS' || key === 'YMP' || key === 'TXC' || key === 'TST') {
+      xLabel = 'Strain (×10⁻⁵)'; yLabel = 'Stress (MPa)';
+      title = config.name + ' — Stress vs Strain';
+      lines = [
+        { label: 'Axial', color: '#4f9cf9', xKey: cols[2], yKey: cols[4] },
+        { label: 'Lateral', color: '#f66', xKey: cols[3], yKey: cols[4] }
+      ];
+    } else if (key === 'SHR') {
+      xLabel = 'Shear Displacement (mm)'; yLabel = 'Stress (MPa)';
+      title = 'Shear & Normal Stress vs Displacement';
+      lines = [
+        { label: 'Shear τ', color: '#f66', xKey: cols[2], yKey: cols[4] },
+        { label: 'Normal σ', color: '#3ecf8e', xKey: cols[2], yKey: cols[3] }
+      ];
+    } else if (key === 'FRT') {
+      xLabel = 'Displacement (mm)'; yLabel = 'Load (kN)';
+      title = 'Fracture Toughness — Load vs Displacement';
+      lines = [
+        { label: 'CMOD', color: '#f97316', xKey: cols[2], yKey: cols[1] },
+        { label: 'Disp', color: '#4f9cf9', xKey: cols[3], yKey: cols[1] }
+      ];
+    } else if (key === 'SWL') {
+      xLabel = 'Time (s)'; yLabel = 'Strain (×10⁻⁵)';
+      title = 'Swelling Strain over Time';
+      lines = [{ label: 'Strain', color: '#6ee7b7', xKey: cols[0], yKey: cols[1] }];
+    } else if (key === 'PLT') {
+      xLabel = 'Time (s)'; yLabel = 'Load (kN)';
+      title = 'Point Load — Load vs Time';
+      lines = [{ label: 'Load', color: '#f6a623', xKey: cols[0], yKey: cols[1] }];
+    } else if (key === 'IHI') {
+      xLabel = 'Penetration (mm)'; yLabel = 'Load (kN)';
+      title = 'Indentation — Load vs Penetration';
+      lines = [{ label: 'Load', color: '#e879f9', xKey: cols[2], yKey: cols[1] }];
+    } else if (key === 'BPS') {
+      xLabel = 'Displacement (mm)'; yLabel = 'Load (kN)';
+      title = 'Block Punch — Load vs Displacement';
+      lines = [{ label: 'Load', color: '#facc15', xKey: cols[2], yKey: cols[1] }];
+    } else {
+      xLabel = cols[0]; yLabel = cols[1] || cols[0];
+      title = config.name;
+      lines = [{ label: 'Data', color: config.color || '#4f9cf9', xKey: cols[0], yKey: cols[1] || cols[0] }];
+    }
 
-    const yMax = Math.max(...stresses) || 1;
-    const xMaxA = Math.max(...axials) || 1;
-    const xMaxL = Math.max(...laterals) || 1;
-    const xMax = Math.max(xMaxA, xMaxL);
+    // Compute data bounds
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    lines.forEach(line => {
+      rawData.forEach(r => {
+        const xv = +(r.data[line.xKey] ?? 0);
+        const yv = +(r.data[line.yKey] ?? 0);
+        if (xv < xMin) xMin = xv;
+        if (xv > xMax) xMax = xv;
+        if (yv < yMin) yMin = yv;
+        if (yv > yMax) yMax = yv;
+      });
+    });
+    if (xMax === xMin) { xMin -= 1; xMax += 1; }
+    if (yMax === yMin) { yMin -= 1; yMax += 1; }
+    const xMar = (xMax - xMin) * 0.06;
+    const yMar = (yMax - yMin) * 0.06;
+    xMin -= xMar; xMax += xMar;
+    yMin -= yMar; yMax += yMar;
 
+    // Smart tick formatter
+    function fmt(v) {
+      const a = Math.abs(v);
+      if (a === 0) return '0';
+      if (a >= 1000) return v.toFixed(0);
+      if (a >= 10) return v.toFixed(1);
+      if (a >= 1) return v.toFixed(2);
+      return v.toFixed(3);
+    }
+
+    // Read theme colors
+    const cs = getComputedStyle(document.documentElement);
+    const themeBg = cs.getPropertyValue('--surface').trim() || '#141414';
+    const themeText = cs.getPropertyValue('--text').trim() || '#e2e8f0';
+    const themeMuted = cs.getPropertyValue('--muted').trim() || '#888';
+    const themeBorder = cs.getPropertyValue('--border').trim() || '#333';
+
+    // Background
     ctx.clearRect(0, 0, W, H);
-    const bgColor = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#141414';
-    ctx.fillStyle = bgColor;
+    ctx.fillStyle = themeBg;
     ctx.fillRect(0, 0, W, H);
 
-    // Grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    // Grid + Y ticks
+    ctx.strokeStyle = themeBorder + '44';
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 5; i++) {
-      const y = pad.t + (ph / 5) * i;
+    ctx.font = '10px "Space Mono", monospace';
+    ctx.fillStyle = themeMuted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const yN = 6;
+    for (let i = 0; i <= yN; i++) {
+      const y = pad.t + (ph / yN) * i;
+      const val = yMax - ((yMax - yMin) / yN) * i;
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+      ctx.fillText(fmt(val), pad.l - 8, y);
+    }
+
+    // X ticks
+    const xN = Math.min(8, Math.floor(pw / 80));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let i = 0; i <= xN; i++) {
+      const x = pad.l + (pw / xN) * i;
+      const val = xMin + ((xMax - xMin) / xN) * i;
+      ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+      ctx.fillText(fmt(val), x, pad.t + ph + 6);
     }
 
     // Axes
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, pad.t + ph); ctx.lineTo(pad.l + pw, pad.t + ph); ctx.stroke();
+    ctx.strokeStyle = themeMuted;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, pad.t);
+    ctx.lineTo(pad.l, pad.t + ph);
+    ctx.lineTo(pad.l + pw, pad.t + ph);
+    ctx.stroke();
 
-    // Labels
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = '10px "Space Mono", monospace';
+    // Axis labels
+    ctx.fillStyle = themeMuted;
+    ctx.font = '11px "Space Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('Strain (×10⁻⁵)', pad.l + pw / 2, H - 6);
+    ctx.textBaseline = 'top';
+    ctx.fillText(xLabel, pad.l + pw / 2, H - 18);
     ctx.save();
-    ctx.translate(14, pad.t + ph / 2);
+    ctx.translate(16, pad.t + ph / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillText('Stress (MPa)', 0, 0);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(yLabel, 0, 0);
     ctx.restore();
 
     // Title
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.font = 'bold 12px "DM Sans", sans-serif';
+    ctx.fillStyle = themeText;
+    ctx.font = 'bold 13px "DM Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Stress vs Strain', W / 2, 18);
+    ctx.textBaseline = 'top';
+    ctx.fillText(title, W / 2, 10);
 
-    // Axial line (blue)
-    ctx.strokeStyle = '#4f9cf9';
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    rawData.forEach((r, i) => {
-      const x = pad.l + (axials[i] / xMax) * pw;
-      const y = pad.t + ph - (stresses[i] / yMax) * ph;
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    // Plot lines
+    lines.forEach(line => {
+      ctx.strokeStyle = line.color;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let first = true;
+      rawData.forEach(r => {
+        const xv = +(r.data[line.xKey] ?? 0);
+        const yv = +(r.data[line.yKey] ?? 0);
+        const x = pad.l + ((xv - xMin) / (xMax - xMin)) * pw;
+        const y = pad.t + ph - ((yv - yMin) / (yMax - yMin)) * ph;
+        first ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        first = false;
+      });
+      ctx.stroke();
     });
-    ctx.stroke();
 
-    // Lateral line (red, negative side - mirrored)
-    ctx.strokeStyle = '#f66';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    rawData.forEach((r, i) => {
-      const x = pad.l + pw - (laterals[i] / xMax) * pw;
-      const y = pad.t + ph - (stresses[i] / yMax) * ph;
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    // Legend box
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '11px "Space Mono", monospace';
+    let lx = pad.l + 12;
+    const ly = pad.t + 14;
+    lines.forEach(line => {
+      ctx.fillStyle = line.color;
+      ctx.fillRect(lx, ly - 2, 16, 4);
+      ctx.fillStyle = themeMuted;
+      ctx.fillText(line.label, lx + 22, ly);
+      lx += ctx.measureText(line.label).width + 44;
     });
-    ctx.stroke();
 
-    // Legend
-    ctx.font = '10px "DM Sans", sans-serif';
-    ctx.fillStyle = '#4f9cf9';
-    ctx.fillRect(pad.l + 10, pad.t + 8, 12, 3);
-    ctx.fillText('Axial', pad.l + 30, pad.t + 14);
-    ctx.fillStyle = '#f66';
-    ctx.fillRect(pad.l + 70, pad.t + 8, 12, 3);
-    ctx.fillText('Lateral', pad.l + 92, pad.t + 14);
+  }, [rawData, config]);
 
-  }, [ref, rawData, config]);
-
-  return <canvas ref={el => setRef(el)} style={{ width: '100%', borderRadius: 8 }} />;
+  return <canvas ref={canvasRef} style={{ width: '100%', borderRadius: 8 }} />;
 }

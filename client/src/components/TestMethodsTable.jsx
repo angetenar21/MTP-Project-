@@ -30,7 +30,7 @@ export default function TestMethodsTable({ onUseTest }) {
     return list;
   }, [search, category]);
 
-  const toggle = (id) => setExpanded(expanded === id ? null : id);
+
 
   return (
     <div className="ref-page">
@@ -96,7 +96,7 @@ export default function TestMethodsTable({ onUseTest }) {
                 ))}
                 <td>
                   <button className="btn btn-sm btn-accent" onClick={(e) => { e.stopPropagation(); onUseTest(t.abbr); }}>
-                    Use Test →
+                    →
                   </button>
                 </td>
               </tr>

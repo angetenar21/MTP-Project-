@@ -4,6 +4,14 @@ const db = require('../db');
 const { create } = require('xmlbuilder2');
 const XLSX = require('xlsx');
 
+const UNITS = {
+  ucs: 'MPa', sigma1: 'MPa', sigma_t: 'MPa', tau_peak: 'MPa',
+  tau_residual: 'MPa', sigma_n: 'MPa', Is50: 'MPa', Is: 'MPa',
+  IHI: 'kN/mm', KIc: 'MPa·m^0.5', epsilon_cs: '%', IBPS_corrected: 'MPa',
+  E: 'GPa', A0: 'mm²', F: '—', phi: '°', nu: '—'
+};
+function getUnit(key) { return UNITS[key] || '—'; }
+
 function getProjectAndSpecimens(testType) {
   const project = db.prepare('SELECT * FROM projects LIMIT 1').get();
   const apparatus = db.prepare('SELECT * FROM apparatus WHERE project_id=? AND test_type=?').get(project.id, testType);
@@ -106,19 +114,13 @@ router.get('/xml/:testType', (req, res) => {
     sp.ele('LoadingOrientation').txt(safeVal(s.fields.loading_orientation));
     sp.ele('FailureType').txt(safeVal(s.fields.failure_type || s.fields.failure_mode));
 
-    // ResultParameters
+    // ResultParameters — use generic loop for all test types
     const rp = sp.ele('ResultParameters');
-    if (s.results.ucs !== undefined) rp.ele('UCS').txt(String(s.results.ucs));
-    if (s.fields.youngs_modulus !== undefined) rp.ele('YoungsModulus').txt(String(s.fields.youngs_modulus));
-    if (s.fields.poissons_ratio !== undefined) rp.ele('PoissonsRatio').txt(String(s.fields.poissons_ratio));
-    if (s.fields.modulus_method !== undefined) rp.ele('ModulusMethod').txt(safeVal(s.fields.modulus_method));
-    if (s.fields.axial_level !== undefined) rp.ele('AxialLevel').txt(String(s.fields.axial_level));
-    // Also include all calculated result keys
     Object.entries(s.results).forEach(([key, val]) => {
-      if (!['ucs'].includes(key)) {
-        const safeK = key.replace(/[^a-zA-Z0-9_]/g, '_');
-        rp.ele(safeK).txt(String(val));
-      }
+      const safeKey = key
+        .replace(/[^a-zA-Z0-9_]/g, '_')
+        .replace(/^([^a-zA-Z_])/, '_$1');
+      rp.ele(safeKey).att('unit', getUnit(key)).txt(String(val ?? ''));
     });
 
     // OriginalTestingData

@@ -9,14 +9,16 @@ function num(v) { return v !== '' && v !== undefined && v !== null && !isNaN(+v)
 function pos(v) { return num(v) && +v > 0; }
 
 /** Returns { errors: [{field,msg}], warnings: [{field,msg}] } */
-export function validateSpecimen(testKey, fields, specNo, existingCount) {
+export function validateSpecimen(testKey, fields, specNo) {
   const e = [], w = [];
   const f = fields;
 
   // ── Universal ──
   if (!specNo || !specNo.trim()) e.push({ field: '_specNo', msg: 'Specimen ID is required' });
-  if (!pos(f.diameter)) e.push({ field: 'diameter', msg: 'Diameter must be > 0' });
-  else if (+f.diameter < 54) w.push({ field: 'diameter', msg: 'Below ISRM recommended minimum core diameter of 54 mm' });
+  if (f.diameter !== undefined && f.diameter !== '') {
+    if (!pos(f.diameter)) e.push({ field: 'diameter', msg: 'Diameter must be > 0' });
+    else if (+f.diameter < 54) w.push({ field: 'diameter', msg: 'Below ISRM recommended minimum core diameter of 54 mm' });
+  }
 
   if (f.water_content !== undefined && f.water_content !== '') {
     if (+f.water_content < 0 || +f.water_content > 100) e.push({ field: 'water_content', msg: 'Water Content must be 0–100%' });
@@ -71,9 +73,15 @@ export function validateSpecimen(testKey, fields, specNo, existingCount) {
   // ── TXC ──
   if (testKey === 'TXC') {
     if (!pos(f.height)) e.push({ field: 'height', msg: 'Height must be > 0' });
+    if (pos(f.diameter) && pos(f.height)) {
+      const ld = +f.height / +f.diameter;
+      if (ld < 2.0 || ld > 2.5) w.push({ field: 'height', msg: `L/D = ${ld.toFixed(2)} — ISRM triaxial requires 2.0 to 2.5` });
+    }
     if (f.confining_pressure === undefined || f.confining_pressure === '' || +f.confining_pressure < 0)
       e.push({ field: 'confining_pressure', msg: 'Confining Pressure must be ≥ 0' });
     if (!pos(f.max_load)) e.push({ field: 'max_load', msg: 'Peak Axial Load must be > 0' });
+    if (f.loading_rate !== undefined && f.loading_rate !== '' && (+f.loading_rate < 0.5 || +f.loading_rate > 1.0))
+      w.push({ field: 'loading_rate', msg: 'ISRM recommends loading rate of 0.5–1.0 MPa/s for triaxial tests' });
   }
 
   // ── SHR ──
@@ -81,12 +89,59 @@ export function validateSpecimen(testKey, fields, specNo, existingCount) {
     if (!pos(f.shear_area)) e.push({ field: 'shear_area', msg: 'Shear Area must be > 0' });
     if (!pos(f.normal_load)) e.push({ field: 'normal_load', msg: 'Normal Load must be > 0' });
     if (!pos(f.peak_shear_load)) e.push({ field: 'peak_shear_load', msg: 'Peak Shear Load must be > 0' });
+    if (f.residual_shear_load !== undefined && f.residual_shear_load !== '' && +f.residual_shear_load > +f.peak_shear_load)
+      w.push({ field: 'residual_shear_load', msg: 'Residual shear load should not exceed peak shear load' });
   }
 
   // ── IHI ──
   if (testKey === 'IHI') {
     if (!pos(f.peak_load)) e.push({ field: 'peak_load', msg: 'Peak Load must be > 0' });
     if (!pos(f.penetration_depth)) e.push({ field: 'penetration_depth', msg: 'Penetration Depth must be > 0' });
+    if (f.height !== undefined && f.height !== '' && +f.height < 30)
+      w.push({ field: 'height', msg: 'Specimen height recommended ≥ 30 mm for IHI test' });
+  }
+
+  // ── YMP ──
+  if (testKey === 'YMP') {
+    if (!pos(f.height)) e.push({ field: 'height', msg: 'Height must be > 0' });
+    if (!num(f.stress_1) || !num(f.stress_2)) e.push({ field: 'stress_1', msg: 'Both stress levels are required for modulus calculation' });
+    else if (+f.stress_2 <= +f.stress_1) e.push({ field: 'stress_2', msg: 'Upper stress σ₂ must be greater than lower stress σ₁' });
+    if (!num(f.axial_strain_1) || !num(f.axial_strain_2)) e.push({ field: 'axial_strain_1', msg: 'Both axial strain readings are required' });
+    if (!num(f.lateral_strain_1) || !num(f.lateral_strain_2)) e.push({ field: 'lateral_strain_1', msg: 'Both lateral strain readings are required' });
+  }
+
+  // ── BPS ──
+  if (testKey === 'BPS') {
+    if (!pos(f.failure_load)) e.push({ field: 'failure_load', msg: 'Failure Load must be > 0' });
+    if (!pos(f.punch_diameter)) e.push({ field: 'punch_diameter', msg: 'Punch Diameter must be > 0' });
+    if (!pos(f.thickness)) e.push({ field: 'thickness', msg: 'Thickness must be > 0' });
+    if (pos(f.punch_diameter) && pos(f.diameter) && +f.punch_diameter >= +f.diameter)
+      e.push({ field: 'punch_diameter', msg: 'Punch diameter must be smaller than specimen diameter' });
+  }
+
+  // ── SWL ──
+  if (testKey === 'SWL') {
+    if (!pos(f.height)) e.push({ field: 'height', msg: 'Initial height L₀ must be > 0' });
+    if (f.delta_l_comp === undefined || f.delta_l_comp === '') e.push({ field: 'delta_l_comp', msg: 'Compensated deformation ΔL is required' });
+    if (f.delta_l_noncomp === undefined || f.delta_l_noncomp === '') e.push({ field: 'delta_l_noncomp', msg: 'Non-compensated deformation ΔL is required' });
+    if (f.water_content_before !== undefined && f.water_content_after !== undefined &&
+        f.water_content_before !== '' && f.water_content_after !== '' &&
+        +f.water_content_after < +f.water_content_before)
+      w.push({ field: 'water_content_after', msg: 'Water content after swelling should typically be ≥ initial water content' });
+  }
+
+  // ── FRT ──
+  if (testKey === 'FRT') {
+    if (!pos(f.height)) e.push({ field: 'height', msg: 'Specimen width W must be > 0' });
+    if (!pos(f.thickness)) e.push({ field: 'thickness', msg: 'Specimen thickness B must be > 0' });
+    if (!pos(f.notch_length)) e.push({ field: 'notch_length', msg: 'Notch length a must be > 0' });
+    if (!pos(f.max_load)) e.push({ field: 'max_load', msg: 'Peak load Pmax must be > 0' });
+    if (pos(f.notch_length) && pos(f.height)) {
+      const aW = +f.notch_length / +f.height;
+      if (aW < 0.45 || aW > 0.55) w.push({ field: 'notch_length', msg: `a/W = ${aW.toFixed(2)} — ISRM FRT method requires 0.45 to 0.55` });
+    }
+    if (pos(f.thickness) && pos(f.height) && +f.thickness > +f.height)
+      w.push({ field: 'thickness', msg: 'Specimen thickness B should be less than width W' });
   }
 
   return { errors: e, warnings: w };
@@ -191,15 +246,20 @@ export function groupFields(fields) {
 // ── Helper text per field ──────────────────────────────────────────
 
 const HELPERS = {
-  diameter: 'Recommended: ≥ 54 mm',
-  height: 'L/D ratio should be 2.5–3.0 for UCS',
-  ends_flatness: 'ISRM max: 0.02 mm',
-  sides_smoothness: 'ISRM max: 0.30 mm',
-  loading_rate: 'UCS: 0.5–1.0 MPa/s',
-  thickness: 't/D ratio: 0.3–0.8 for TST',
-  water_content: 'Range: 0–100%',
-  saturation_degree: 'Range: 0–100%',
-  axial_level: 'Typically 50%',
+  diameter:           'ISRM recommended minimum: ≥ 54 mm (NX core); must be ≥ 10× largest grain size',
+  height:             'UCS / TXC: L/D ratio must be 2.5–3.0; Brazilian disc: use Thickness field instead',
+  ends_flatness:      'ISRM maximum: 0.02 mm — ends must be flat and perpendicular to axis',
+  sides_smoothness:   'ISRM maximum: 0.30 mm departure from straightness over full length',
+  loading_rate:       'UCS/CSS/TXC: 0.5–1.0 MPa/s | TST (Brazilian): 0.1–1.0 kN/s (failure in 1–10 min)',
+  thickness:          'Brazilian disc t/D: ISRM recommends 0.5–0.6; allowed range 0.3–0.8',
+  water_content:      'Gravimetric water content (ISRM): 0–100%. Report to ±0.1%',
+  saturation_degree:  'Degree of saturation Sr: 0% = dry, 100% = fully saturated',
+  axial_level:        'Stress level for modulus calc; typically 50% of peak strength',
+  confining_pressure: 'Effective confining pressure σ3 in triaxial cell; must be ≥ 0',
+  de:                 'PLT: Diam. test → Dₑ = D; Axial/Block → Dₑ = √(4WD/π). Ref: ISRM 1985',
+  shear_area:         'Measured shear area A of the discontinuity surface (mm²)',
+  notch_length:       'Chevron/SENB notch length a; a/W ratio must be 0.45–0.55 per ISRM FRT method',
+  penetration_depth:  'Indentor penetration into specimen surface at peak load (mm)',
 };
 
 export function getFieldHelper(key) { return HELPERS[key] || ''; }
@@ -209,13 +269,14 @@ export function getFieldHelper(key) { return HELPERS[key] || ''; }
 const REQUIRED = {
   UCS: ['diameter', 'height', 'max_load', 'failure_type'],
   CSS: ['diameter', 'height', 'max_load'],
+  YMP: ['diameter', 'height', 'stress_1', 'stress_2', 'axial_strain_1', 'axial_strain_2', 'lateral_strain_1', 'lateral_strain_2'],
   TST: ['diameter', 'thickness', 'failure_load'],
   PLT: ['diameter', 'failure_load', 'de', 'test_type_plt'],
   TXC: ['diameter', 'height', 'confining_pressure', 'max_load'],
   SHR: ['shear_area', 'normal_load', 'peak_shear_load'],
   IHI: ['diameter', 'peak_load', 'penetration_depth'],
-  BPS: ['diameter', 'thickness', 'failure_load'],
-  SWL: ['diameter', 'height'],
+  BPS: ['diameter', 'thickness', 'failure_load', 'punch_diameter'],
+  SWL: ['diameter', 'height', 'delta_l_comp', 'delta_l_noncomp'],
   FRT: ['diameter', 'height', 'thickness', 'notch_length', 'max_load'],
 };
 

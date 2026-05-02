@@ -1,99 +1,60 @@
 import { TEST_CONFIGS } from '../testConfigs';
+import { Icon } from '../icons';
 
 export default function HomePage({ onNavigate }) {
-  const stats = [
-    { icon: '🧪', value: '10', label: 'Test Methods', desc: 'Fully supported ISRM tests' },
-    { icon: '📊', value: '38+', label: 'Parameters', desc: 'Standardised data fields' },
-    { icon: '📁', value: '4', label: 'Export Formats', desc: 'CSV, XML, Excel, AGS4NZ' },
-    { icon: '📐', value: '9', label: 'Auto Calculations', desc: 'Real-time formula engine' },
-  ];
-
-  const steps = [
-    { num: '01', title: 'Select a Test', desc: 'Choose from 10 ISRM Suggested Methods — UCS, Triaxial, Tensile, Point Load, and more.' },
-    { num: '02', title: 'Enter Data', desc: 'Fill in specimen dimensions, test parameters, and upload raw machine data.' },
-    { num: '03', title: 'Auto-Calculate', desc: 'The system runs ISRM equations automatically — σc, E, ν, Is(50), KIc, and more.' },
-    { num: '04', title: 'Export Report', desc: 'Generate ISRM-compliant reports in XML, Excel, CSV, or AGS4NZ format.' },
-  ];
-
   return (
     <div className="home-page">
-      {/* Hero Section */}
-      <div className="home-hero">
-        <div className="home-hero-badge">Based on Zheng et al. (2014) — Rock Mech Rock Eng 47:221–254</div>
-        <h2 className="home-hero-title">
-          ISRM Rock Laboratory
-          <span className="home-hero-gradient"> Testing System</span>
-        </h2>
-        <p className="home-hero-subtitle">
-          A digital platform for standardised rock mechanics laboratory testing,
-          data entry, automated calculations, and ISRM-compliant electronic reporting.
+      <div className="home-hero-clean">
+        <h2 className="home-title">ISRM Rock Laboratory Testing System</h2>
+        <p className="home-subtitle">
+          A digital platform for standardised rock mechanics laboratory testing, data entry, automated calculations, and ISRM-compliant electronic reporting.
         </p>
-        <div className="home-hero-subtitle" style={{ fontSize: 12, marginTop: 4, opacity: 0.6 }}>
-          MTP Project — Mining Engineering — IIT Kharagpur
-        </div>
-        <div className="home-hero-actions">
-          <button className="btn btn-accent btn-lg" onClick={() => onNavigate('entry')}>
-            🚀 Start Testing
+        <div className="home-actions-clean">
+          <button className="btn btn-accent" onClick={() => onNavigate('entry')}>
+            {Icon.edit} Start Testing
           </button>
-          <button className="btn btn-lg" onClick={() => onNavigate('methods')}>
-            📋 View Test Methods
+          <button className="btn" onClick={() => onNavigate('methods')}>
+            {Icon.list} View Test Methods
           </button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="home-stats">
-        {stats.map(s => (
-          <div className="home-stat-card" key={s.label}>
-            <div className="home-stat-icon">{s.icon}</div>
-            <div className="home-stat-value">{s.value}</div>
-            <div className="home-stat-label">{s.label}</div>
-            <div className="home-stat-desc">{s.desc}</div>
+      <div className="home-grid-clean">
+        <div className="home-card">
+          <div className="home-card-header">
+            <span className="home-card-icon">{Icon.list}</span>
+            <h3>Supported Test Methods</h3>
           </div>
-        ))}
-      </div>
-
-      {/* Quick Start Guide */}
-      <div className="home-section">
-        <h3 className="home-section-title">Quick Start Guide</h3>
-        <div className="home-steps">
-          {steps.map(step => (
-            <div className="home-step" key={step.num}>
-              <div className="home-step-num">{step.num}</div>
-              <div className="home-step-content">
-                <div className="home-step-title">{step.title}</div>
-                <div className="home-step-desc">{step.desc}</div>
+          <div className="home-test-list">
+            {TEST_CONFIGS.map(t => (
+              <div className="home-test-item" key={t.key} onClick={() => onNavigate('entry', t.key)}>
+                <span className="home-test-key">{t.key}</span>
+                <span className="home-test-name">{t.name}</span>
               </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Supported Tests */}
-      <div className="home-section">
-        <h3 className="home-section-title">Supported Test Methods</h3>
-        <div className="home-tests-grid">
-          {TEST_CONFIGS.map(t => (
-            <div className="home-test-chip" key={t.key} onClick={() => onNavigate('entry', t.key)}
-              style={{ borderColor: t.color + '40' }}>
-              <span className="home-test-dot" style={{ background: t.color }} />
-              <span className="home-test-key" style={{ color: t.color }}>{t.key}</span>
-              <span className="home-test-name">{t.name}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Paper Reference */}
-      <div className="home-reference">
-        <div className="home-reference-icon">📖</div>
-        <div>
-          <div className="home-reference-title">Reference</div>
-          <div className="home-reference-text">
-            Zheng, Z., Feng, X.-T., Zhang, X.-W., Zhao, J., & Hudson, J. A. (2014).
-            <em> ISRM Suggested Method for Reporting Rock Laboratory Test Data in Electronic Format.</em>
-            {' '}Rock Mechanics and Rock Engineering, 47, 221–254.
+            ))}
           </div>
+        </div>
+
+        <div className="home-card">
+          <div className="home-card-header">
+            <span className="home-card-icon">{Icon.book}</span>
+            <h3>System Features</h3>
+          </div>
+          <ul className="home-feature-list">
+            <li><strong>10 Standardised Tests:</strong> Full compliance with ISRM suggested methods.</li>
+            <li><strong>Automated Calculations:</strong> Real-time processing of σc, E, ν, Is(50), KIc, and more.</li>
+            <li><strong>Data Validation:</strong> Built-in constraints and bounds checking.</li>
+            <li><strong>Export Capabilities:</strong> Generate AGS4NZ, XML, Excel, and CSV datasets.</li>
+            <li><strong>Printable Reports:</strong> High-contrast, clean test summaries.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="home-reference-clean">
+        <span className="home-ref-icon">{Icon.book}</span>
+        <div className="home-ref-content">
+          <strong>Reference Standard</strong>
+          Zheng H, Feng X-T, Chen Z, Hudson JA, Wang Y (2014). <em>ISRM Suggested Method for Reporting Rock Laboratory Test Data in Electronic Format.</em> Rock Mechanics and Rock Engineering, 47(1), 221–254. DOI: 10.1007/s00603-013-0440-5
         </div>
       </div>
     </div>

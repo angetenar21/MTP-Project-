@@ -5,6 +5,17 @@ import { Icon } from '../icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine } from 'recharts';
 
 const PI = Math.PI;
+const CALC_INPUTS = [
+  'diameter', 'height', 'thickness', 'confining_pressure', 'de', 'width', 
+  'shear_area', 'normal_load', 'peak_load', 'penetration_depth', 'max_load', 
+  'failure_load', 'peak_shear_load', 'punch_diameter', 'notch_length', 
+  'delta_l_comp', 'stress_1', 'stress_2', 'axial_strain_1', 'axial_strain_2', 
+  'lateral_strain_1', 'lateral_strain_2', 'axial_strain', 'diametric_strain', 
+  'circumferential_strain', 'residual_shear_load', 'normal_displacement', 
+  'shear_displacement', 'delta_l_noncomp', 'applied_axial_stress', 
+  'load_at_eval', 'work_of_fracture', 'cohesion', 'friction_angle',
+  'axial_strain_fail', 'lateral_strain_fail'
+];
 
 function parseCSV(text) {
   const lines = text.trim().split('\n').filter(l => l.trim());
@@ -20,25 +31,73 @@ function parseCSV(text) {
   return { headers, rows };
 }
 
-function StressStrainChart({ data, xKeyAxial, xKeyLateral, yKey, title }) {
-  const formattedData = data.map(d => ({
-    ...d, axial: +d[xKeyAxial] || 0,
-    lateral: -(Math.abs(+d[xKeyLateral] || 0)), stress: +d[yKey] || 0
-  }));
+function StressStrainChart({ data, rawCols }) {
+  // Determine test-specific chart configuration
+  const cols = rawCols || [];
+  const isStandard = cols.length === 5 && cols[2].includes('Axial');
+  const isShear = cols.length === 5 && cols[4].includes('Shear Stress');
+  const isFRT = cols.length === 4 && cols[1].includes('Load');
+  const isSwelling = cols.length === 2;
+
+  let xKey = cols[0], yKey = cols[1] || cols[0], lines, title, xLabel, yLabel;
+
+  if (isStandard) {
+    xKey = cols[2]; yKey = cols[4];
+    title = 'Stress vs Strain'; xLabel = 'Strain (×10⁻⁵)'; yLabel = 'Stress (MPa)';
+    lines = [
+      { key: cols[2], name: 'Axial', color: '#4f9cf9', mirror: false },
+      { key: cols[3], name: 'Lateral', color: '#f66', mirror: true }
+    ];
+  } else if (isShear) {
+    xKey = cols[2]; yKey = cols[4];
+    title = 'Shear & Normal Stress'; xLabel = 'Displacement (mm)'; yLabel = 'Stress (MPa)';
+    lines = [
+      { key: cols[2], name: 'Shear', color: '#4f9cf9', yk: cols[4] },
+      { key: cols[1], name: 'Normal', color: '#3ecf8e', yk: cols[3] }
+    ];
+  } else if (isFRT) {
+    xKey = cols[2]; yKey = cols[1];
+    title = 'Load vs Displacement'; xLabel = 'CMOD / Disp (mm)'; yLabel = 'Load (kN)';
+    lines = [
+      { key: cols[2], name: 'CMOD', color: '#f97316', yk: cols[1] },
+      { key: cols[3], name: 'Disp', color: '#4f9cf9', yk: cols[1] }
+    ];
+  } else if (isSwelling) {
+    xKey = cols[0]; yKey = cols[1];
+    title = 'Swelling Strain over Time'; xLabel = 'Time (s)'; yLabel = 'Strain (×10⁻⁵)';
+    lines = [ { key: cols[0], name: 'Strain', color: '#6ee7b7', yk: cols[1] } ];
+  } else {
+    title = `${yKey} vs ${xKey}`; xLabel = xKey; yLabel = yKey;
+    lines = [ { key: xKey, name: 'Data', color: '#4f9cf9', yk: yKey } ];
+  }
+
+  // Format data
+  const formattedData = data.map(d => {
+    const obj = { _xBase: +d[xKey] || 0 };
+    lines.forEach(l => {
+      let valX = +d[l.key] || 0;
+      if (l.mirror) valX = -Math.abs(valX);
+      obj[l.key + '_x'] = valX;
+      obj[l.key + '_y'] = +(d[l.yk || yKey] || 0);
+    });
+    return obj;
+  });
+
   return (
     <div className="chart-container" style={{ width: '100%', height: 400 }}>
       <h4 style={{ textAlign: 'center', marginBottom: 12, color: 'var(--text)' }}>{title}</h4>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={formattedData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-          <XAxis type="number" dataKey="axial" xAxisId="bottom" label={{ value: 'Axial Strain (×10⁻⁵)', position: 'bottom', fill: 'var(--muted)' }} stroke="var(--muted)" />
-          <XAxis type="number" dataKey="lateral" xAxisId="top" hide />
-          <YAxis label={{ value: 'Stress (MPa)', angle: -90, position: 'insideLeft', fill: 'var(--muted)' }} stroke="var(--muted)" />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+          <XAxis type="number" dataKey={isStandard ? lines[0].key+'_x' : '_xBase'} xAxisId="bottom" label={{ value: xLabel, position: 'bottom', fill: 'var(--muted)' }} stroke="var(--muted)" />
+          {isStandard && <XAxis type="number" dataKey={lines[1].key+'_x'} xAxisId="top" hide />}
+          <YAxis label={{ value: yLabel, angle: -90, position: 'insideLeft', fill: 'var(--muted)' }} stroke="var(--muted)" />
           <Tooltip contentStyle={{ backgroundColor: 'var(--surface2)', borderColor: 'var(--border)', color: 'var(--text)' }} />
           <Legend verticalAlign="top" height={36} />
           <ReferenceLine x={0} stroke="var(--muted)" xAxisId="bottom" />
-          <Line xAxisId="bottom" type="monotone" dataKey="stress" name="Axial" stroke="#4f9cf9" dot={false} strokeWidth={2} />
-          <Line xAxisId="top" type="monotone" dataKey="stress" name="Lateral" stroke="#f66" dot={false} strokeWidth={2} />
+          {lines.map((l, i) => (
+            <Line key={i} xAxisId={l.mirror ? "top" : "bottom"} type="monotone" dataKey={l.key+'_y'} name={l.name} stroke={l.color} dot={false} strokeWidth={2} />
+          ))}
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -52,6 +111,119 @@ function linReg(xs, ys) {
   return { slope: (n*sxy-sx*sy)/(n*sx2-sx*sx) };
 }
 
+function MohrCoulombChart({ data }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || data.length < 2) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width = canvas.parentElement.clientWidth;
+    const H = canvas.height = 320;
+    const pad = { t: 30, r: 40, b: 50, l: 60 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+
+    const n = data.length;
+    const sumX = data.reduce((s, d) => s + d.s3, 0);
+    const sumY = data.reduce((s, d) => s + d.s1, 0);
+    const sumXY = data.reduce((s, d) => s + d.s3 * d.s1, 0);
+    const sumX2 = data.reduce((s, d) => s + d.s3 * d.s3, 0);
+    
+    // s1 = a + b * s3
+    const denom = (n * sumX2 - sumX * sumX);
+    if (denom === 0) return;
+    const b = (n * sumXY - sumX * sumY) / denom;
+    const a = (sumY - b * sumX) / n;
+
+    const phiRad = Math.asin((b - 1) / (b + 1));
+    const phi = phiRad * 180 / Math.PI;
+    const c = a * (1 - Math.sin(phiRad)) / (2 * Math.cos(phiRad));
+
+    const maxS1 = Math.max(...data.map(d => d.s1));
+    const maxTau = maxS1 / 2 + c;
+    
+    const xMax = maxS1 * 1.1;
+    const yMax = Math.max(maxTau * 1.2, xMax / 2);
+    
+    const scale = Math.min(pw / xMax, ph / yMax);
+    const originX = pad.l;
+    const originY = pad.t + ph;
+
+    ctx.clearRect(0, 0, W, H);
+    const cs = getComputedStyle(document.documentElement);
+    const themeBg = cs.getPropertyValue('--surface').trim() || '#141414';
+    const themeText = cs.getPropertyValue('--text').trim() || '#e2e8f0';
+    const themeMuted = cs.getPropertyValue('--muted').trim() || '#888';
+    ctx.fillStyle = themeBg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = themeMuted;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(originX, pad.t); ctx.lineTo(originX, originY);
+    ctx.lineTo(originX + pw, originY);
+    ctx.stroke();
+
+    ctx.fillStyle = themeMuted;
+    ctx.font = '11px "Space Mono"';
+    ctx.textAlign = 'center';
+    ctx.fillText('Normal Stress σ (MPa)', originX + pw / 2, originY + 35);
+    ctx.save();
+    ctx.translate(originX - 45, originY - ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Shear Stress τ (MPa)', 0, 0);
+    ctx.restore();
+
+    ctx.strokeStyle = '#4f9cf9';
+    ctx.lineWidth = 2;
+    data.forEach(d => {
+      const center = (d.s1 + d.s3) / 2;
+      const radius = (d.s1 - d.s3) / 2;
+      const cx = originX + center * scale;
+      const rPx = radius * scale;
+      
+      ctx.beginPath();
+      ctx.arc(cx, originY, rPx, Math.PI, 0);
+      ctx.stroke();
+      
+      ctx.fillStyle = themeMuted;
+      ctx.font = '10px "Space Mono"';
+      ctx.fillText(d.s3.toFixed(1), originX + d.s3 * scale, originY + 15);
+      ctx.fillText(d.s1.toFixed(1), originX + d.s1 * scale, originY + 15);
+    });
+
+    ctx.strokeStyle = '#f66';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    const px0 = originX;
+    const py0 = originY - c * scale;
+    ctx.moveTo(px0, py0);
+    
+    const maxSn = xMax;
+    const tauMax = c + maxSn * Math.tan(phiRad);
+    const px1 = originX + maxSn * scale;
+    const py1 = originY - tauMax * scale;
+    ctx.lineTo(px1, py1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = themeText;
+    ctx.font = 'bold 13px "DM Sans"';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Cohesion (c): ${c.toFixed(2)} MPa`, W - pad.r, pad.t);
+    ctx.fillText(`Friction Angle (φ): ${phi.toFixed(2)}°`, W - pad.r, pad.t + 20);
+    
+  }, [data]);
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      <canvas ref={canvasRef} style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }}></canvas>
+    </div>
+  );
+}
+
 export default function CalculationsEngine() {
   const [testType, setTestType] = useState('UCS');
   const [parsed, setParsed] = useState(null);
@@ -59,6 +231,11 @@ export default function CalculationsEngine() {
   const [dims, setDims] = useState({});
   const [history, setHistory] = useState([]);
   const [calcSteps, setCalcSteps] = useState([]);
+  const [mcData, setMcData] = useState([
+    {s3: 5, s1: 45},
+    {s3: 10, s1: 70},
+    {s3: 15, s1: 95}
+  ]);
   const fileRef = useRef();
   const config = getTestConfig(testType);
 
@@ -74,36 +251,42 @@ export default function CalculationsEngine() {
   };
 
   const runCalc = useCallback(() => {
-    if (!parsed || !parsed.rows.length) return;
-    const rows = parsed.rows;
+    const rows = parsed?.rows || [];
     const D = +dims.diameter || 50, H = +dims.height || 100, t = +dims.thickness || 27;
     const sigma3 = +dims.confining_pressure || 0;
     const normalLoad = +dims.normal_load || 0;
     const shearArea = +dims.shear_area || 2500; // e.g. 50x50 mm box
-    const De = +dims.de || D || 50;
 
     // A₀ = π(D/2)² mm²
     const A0 = PI * (D / 2) ** 2;
 
-    const findCol = (kws) => parsed.headers.find(h => kws.some(k => h.toLowerCase().includes(k)));
-    const stressCol = findCol(['stress','mpa']);
-    const axialCol = findCol(['axial']);
-    const lateralCol = findCol(['lateral','diametric']);
-    const pressureCol = findCol(['pressure','load','force','kn']);
+    let stresses = [], axials = [], laterals = [];
+    let maxStress = 0, maxPressure, peakIdx = -1;
 
-    const stresses = rows.map(r => +(r[stressCol] || 0));
-    const axials   = rows.map(r => +(r[axialCol] || 0));   // ×10⁻⁵
-    const laterals = rows.map(r => +(r[lateralCol] || 0));  // ×10⁻⁵
-    const pressures= rows.map(r => +(r[pressureCol] || 0));
+    if (rows.length > 0) {
+      const findCol = (kws) => parsed.headers.find(h => kws.some(k => h.toLowerCase().includes(k)));
+      const stressCol = findCol(['stress','mpa']);
+      const axialCol = findCol(['axial']);
+      const lateralCol = findCol(['lateral','diametric']);
+      const pressureCol = findCol(['pressure','load','force','kn']);
 
-    const maxStress = Math.max(...stresses);
-    const maxPressure = Math.max(...pressures);
-    const peakIdx = stresses.indexOf(maxStress);
+      stresses = rows.map(r => +(r[stressCol] || 0));
+      axials   = rows.map(r => +(r[axialCol] || 0));   // ×10⁻⁵
+      laterals = rows.map(r => +(r[lateralCol] || 0));  // ×10⁻⁵
+      const pressures = rows.map(r => +(r[pressureCol] || 0));
+
+      maxStress = Math.max(...stresses, 0);
+      maxPressure = Math.max(...pressures, 0);
+      peakIdx = stresses.indexOf(maxStress);
+    } else {
+      maxPressure = +(dims.max_load || dims.peak_load || dims.failure_load || dims.peak_shear_load || 0);
+    }
     // σc = P(kN)×1000 / A₀(mm²) = N/mm² = MPa
     const ucs = maxStress > 0 ? maxStress : (A0 > 0 ? (maxPressure*1000)/A0 : 0);
 
     // Strains at failure
-    const axFail = axials[peakIdx]||0, latFail = laterals[peakIdx]||0;
+    const axFail = rows.length ? (axials[peakIdx]||0) : (+dims.axial_strain || +dims.axial_strain_fail || 0);
+    const latFail = rows.length ? (laterals[peakIdx]||0) : (+dims.diametric_strain || +dims.lateral_strain_fail || 0);
     // εᵥ = εₐ + 2εd
     const volFail = axFail + 2*latFail;
 
@@ -152,7 +335,7 @@ export default function CalculationsEngine() {
       {l:'Data Points Loaded', s:'N', v:rows.length, u:'rows'},
     ]});
 
-    if (testType==='UCS'||testType==='CSS'||testType==='YMP') {
+    if (testType==='UCS'||testType==='CSS') {
       R.push({ cat:'Strength Results', items:[
         {l:'Uniaxial Compressive Strength', s:'σc', v:ucs.toFixed(3), u:'MPa', p:true},
         {l:'Peak Load', s:'P_max', v:maxPressure.toFixed(2), u:'kN'},
@@ -177,6 +360,23 @@ export default function CalculationsEngine() {
       S.push(`Volumetric Strain (εᵥ) at failure = εₐ (${axFail.toFixed(2)}) + 2 × εd (${latFail.toFixed(2)}) = ${volFail.toFixed(2)} ×10⁻⁵`);
       if (Etan) S.push(`Tangent Modulus (E_tan) @ 50% σc = Δσ / Δε = ${Etan.toFixed(2)} GPa`);
       if (nu) S.push(`Poisson's Ratio (ν) @ 50% σc = |Δεd / Δεₐ| = ${nu.toFixed(4)}`);
+    }
+
+    if (testType === 'YMP') {
+      const ds = (+dims.stress_2 || 0) - (+dims.stress_1 || 0);
+      const dea = (+dims.axial_strain_2 || 0) - (+dims.axial_strain_1 || 0);
+      const del = (+dims.lateral_strain_2 || 0) - (+dims.lateral_strain_1 || 0);
+      const E = dea ? (ds / dea) / 1000 : 0;
+      const nu = dea ? Math.abs(del / dea) : 0;
+      
+      R.push({ cat: "Young's Modulus & Poisson's Ratio", items: [
+        { l: "Young's Modulus", s: 'E', v: E.toFixed(2), u: 'GPa', p: true },
+        { l: "Poisson's Ratio", s: 'ν', v: nu.toFixed(4), u: '—', p: true },
+      ]});
+      S.push(`Δσ = ${dims.stress_2 || 0} - ${dims.stress_1 || 0} = ${ds} MPa`);
+      S.push(`Δεₐ = ${dims.axial_strain_2 || 0} - ${dims.axial_strain_1 || 0} = ${dea}`);
+      S.push(`E = (Δσ / Δεₐ) / 1000 = (${ds} / ${dea}) / 1000 = ${E.toFixed(2)} GPa`);
+      S.push(`ν = |Δεd / Δεₐ| = |${del} / ${dea}| = ${nu.toFixed(4)}`);
     }
 
     if (testType==='TST') {
@@ -214,6 +414,19 @@ export default function CalculationsEngine() {
         {l:'Deviator Stress', s:'Δσ', v:dev.toFixed(3), u:'MPa'},
         {l:'Max Shear Stress', s:'τ_max', v:(dev/2).toFixed(3), u:'MPa'},
       ]});
+      
+      const phi = +dims.friction_angle || 0;
+      const c = +dims.cohesion || 0;
+      if (c || phi) {
+        const tau = c + sigma3 * Math.tan(phi * PI / 180);
+        R.push({ cat:'Shear Strength Parameters', items:[
+          {l:'Cohesion', s:'c', v:c.toFixed(2), u:'MPa'},
+          {l:'Friction Angle', s:'φ', v:phi.toFixed(2), u:'°'},
+          {l:'Calculated Shear Strength', s:'τ', v:tau.toFixed(3), u:'MPa', p:true},
+        ]});
+        S.push(`Shear Strength (τ) = c + σ₃·tan(φ) = ${c} + ${sigma3}·tan(${phi}°) = ${tau.toFixed(3)} MPa`);
+      }
+
       if (Etan>0) R.push({ cat:'Deformability at σ₃', items:[
         {l:'Tangent Modulus', s:'E_tan', v:Etan.toFixed(2), u:'GPa'},
         {l:"Poisson's Ratio", s:'ν', v:nu.toFixed(4), u:'—'},
@@ -223,26 +436,71 @@ export default function CalculationsEngine() {
     }
 
     if (testType==='SHR') {
-      // τ = P / A, σn = N / A
       const tau = shearArea > 0 ? (maxPressure * 1000) / shearArea : 0;
       const sig_n = shearArea > 0 ? (normalLoad * 1000) / shearArea : 0;
+      const phi_deg = sig_n ? Math.atan(tau / sig_n) * 180 / Math.PI : 0;
       R.push({ cat:'Shear Strength', items:[
-        {l:'Peak Shear Stress', s:'τ', v:tau.toFixed(3), u:'MPa', p:true},
+        {l:'Peak Shear Stress', s:'τₚ', v:tau.toFixed(3), u:'MPa', p:true},
         {l:'Normal Stress', s:'σₙ', v:sig_n.toFixed(3), u:'MPa'},
-        {l:'Shear Load', s:'P_shear', v:maxPressure.toFixed(2), u:'kN'},
-        {l:'Normal Load', s:'P_normal', v:normalLoad.toFixed(2), u:'kN'},
-        {l:'Shear Area', s:'A', v:shearArea.toFixed(1), u:'mm²'},
+        {l:'Friction Angle', s:'φ', v:phi_deg.toFixed(2), u:'°'},
       ]});
       S.push(`Peak Shear Stress (τ) = P_shear (${maxPressure.toFixed(2)} kN) / Area (${shearArea.toFixed(1)} mm²) = ${tau.toFixed(3)} MPa`);
       S.push(`Normal Stress (σₙ) = P_normal (${normalLoad.toFixed(2)} kN) / Area (${shearArea.toFixed(1)} mm²) = ${sig_n.toFixed(3)} MPa`);
     }
 
     if (testType==='IHI') {
-      // Just extract peak load for now
+      const P = maxPressure || 0;
+      const h = +dims.penetration_depth || 0;
+      const ihi = h ? (P / h) : 0;
       R.push({ cat:'Indentation Hardness', items:[
-        {l:'Peak Load', s:'P', v:maxPressure.toFixed(2), u:'kN', p:true},
+        {l:'Peak Load', s:'P', v:P.toFixed(2), u:'kN'},
+        {l:'Penetration Depth', s:'h', v:h.toFixed(2), u:'mm'},
+        {l:'Hardness Index', s:'IHI', v:ihi.toFixed(2), u:'kN/mm', p:true},
       ]});
-      S.push(`Peak Load (P) = ${maxPressure.toFixed(2)} kN`);
+      S.push(`Peak Load (P) = ${P.toFixed(2)} kN`);
+      S.push(`Penetration Depth (h) = ${h.toFixed(2)} mm`);
+      S.push(`IHI = P / h = ${ihi.toFixed(2)} kN/mm`);
+    }
+
+    if (testType === 'BPS') {
+      const Pd = +dims.punch_diameter || 20;
+      const t = +dims.thickness || 10;
+      const Ap = PI * Pd * t;
+      const ibps = Ap ? (maxPressure * 1000) / Ap : 0;
+      const sf = D ? Math.pow(50 / D, 0.45) : 0;
+      R.push({ cat: 'Block Punch Strength', items: [
+        { l: 'Punch Shear Area', s: 'Aₚ', v: Ap.toFixed(2), u: 'mm²' },
+        { l: 'Uncorrected IBPS', s: 'IBPS', v: ibps.toFixed(3), u: 'MPa' },
+        { l: 'Size Factor', s: 'F', v: sf.toFixed(4), u: '—' },
+        { l: 'Corrected IBPS', s: 'IBPS*', v: (ibps * sf).toFixed(3), u: 'MPa', p: true },
+      ]});
+    }
+
+    if (testType === 'FRT') {
+      const B = +dims.thickness || 22, W = +dims.height || 25, a = +dims.notch_length || 12.5;
+      const aW = W ? a / W : 0;
+      const faw = W ? 2.9*(aW**0.5) - 4.6*(aW**1.5) + 21.8*(aW**2.5) - 37.6*(aW**3.5) + 38.7*(aW**4.5) : 0;
+      const sqrtW_m = Math.sqrt(W / 1000);
+      const B_m = B / 1000;
+      const KIc = (B_m && sqrtW_m) ? (((maxPressure * 1000) / (B_m * sqrtW_m)) * faw) / 1e6 : 0;
+      R.push({ cat: 'Fracture Toughness Results', items: [
+        { l: 'a/W Ratio', s: 'a/W', v: aW.toFixed(4), u: '—' },
+        { l: 'Geometry Factor', s: 'f(a/W)', v: faw.toFixed(4), u: '—' },
+        { l: 'Fracture Toughness KIc', s: 'KIc', v: KIc.toFixed(4), u: 'MPa·m⁰·⁵', p: true },
+      ]});
+      S.push(`a/W = ${a}/${W} = ${aW.toFixed(4)}`);
+      S.push(`KIc = (${maxPressure.toFixed(2)} × 1000) / (${B_m} × √${W/1000}) × ${faw.toFixed(4)} = ${KIc.toFixed(4)} MPa·m⁰·⁵`);
+    }
+
+    if (testType === 'SWL') {
+      const L0 = H;
+      const dlc = stresses.length ? +(stresses[stresses.length - 1] || 0) : +(dims.delta_l_comp || 0);
+      const ecs = L0 ? (dlc / L0) * 100 : 0;
+      R.push({ cat: 'Swelling Results', items: [
+        { l: 'Height L₀', s: 'L₀', v: L0.toFixed(1), u: 'mm' },
+        { l: 'Compensated Swelling Strain', s: 'εcs', v: ecs.toFixed(4), u: '%', p: true },
+      ]});
+      S.push(`εcs = ΔL / L₀ × 100 = ${ecs.toFixed(4)} %`);
     }
 
     setResults(R);
@@ -264,12 +522,12 @@ export default function CalculationsEngine() {
       </div></div>
 
       <div className="calc-toolbar">
-        <div className="form-grid" style={{ gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))' }}>
+        <div className="form-grid" style={{ gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', alignItems: 'flex-end' }}>
           <div className="form-group"><label>Test Method</label>
             <select value={testType} onChange={e=>{setTestType(e.target.value);setResults(null);setDims({});}}>
               {TEST_CONFIGS.map(t=><option key={t.key} value={t.key}>{t.key} — {t.name}</option>)}
             </select></div>
-          {config?.fields.filter(f => ['diameter', 'height', 'thickness', 'confining_pressure', 'de', 'width', 'shear_area', 'normal_load', 'peak_load', 'penetration_depth'].includes(f.k)).map(f => (
+          {config?.fields.filter(f => CALC_INPUTS.includes(f.k)).map(f => (
             <div className="form-group" key={f.k}>
               <label>{f.l} {f.u ? `(${f.u})` : ''}</label>
               <input type="number" value={dims[f.k] || ''} onChange={e=>setDims(p=>({...p, [f.k]: e.target.value}))} placeholder={f.ph || ''}/>
@@ -279,11 +537,11 @@ export default function CalculationsEngine() {
         <div style={{display:'flex', justifyContent:'flex-end', gap:'8px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)'}}>
           <input ref={fileRef} type="file" accept=".csv,.txt,.tsv" onChange={handleFile} style={{display:'none'}}/>
           <button className="btn btn-accent btn-icon" onClick={()=>fileRef.current.click()} style={{ padding: '8px 16px' }}>{Icon.upload}<span>Upload Data</span></button>
-          <button className="btn btn-primary btn-icon" onClick={runCalc} disabled={!parsed} style={{ padding: '8px 16px', background: parsed ? 'var(--green)' : 'var(--border)', borderColor: parsed ? 'var(--green)' : 'var(--border)' }}>{Icon.calc}<span>Calculate</span></button>
+          <button className="btn btn-primary btn-icon" onClick={runCalc} style={{ padding: '8px 16px', background: 'var(--green)', borderColor: 'var(--green)' }}>{Icon.calc}<span>Calculate</span></button>
         </div>
       </div>
 
-      {config&&<div className="formula-bar" style={{margin:'0 0 16px'}}>{config.formula}</div>}
+      {config&&<div className="formula-bar" style={{margin:'24px 0 16px'}}>{config.formula}</div>}
 
       {parsed&&parsed.rows.length>0&&(
         <div className="section" style={{marginBottom:16}}>
@@ -300,15 +558,14 @@ export default function CalculationsEngine() {
         </div>
       )}
 
-      {parsed&&parsed.rows.length>1&&(()=>{
-        const ac=parsed.headers.find(h=>h.toLowerCase().includes('axial'))||parsed.headers[2];
-        const lc=parsed.headers.find(h=>h.toLowerCase().includes('lateral')||h.toLowerCase().includes('diametric'))||parsed.headers[3];
-        const sc=parsed.headers.find(h=>h.toLowerCase().includes('stress')||h.toLowerCase().includes('mpa'))||parsed.headers[4];
-        return ac&&sc?(<div className="section" style={{marginBottom:16}}>
-          <div className="section-header"><h3><span className="section-icon">{Icon.trending}</span> Stress-Strain Curve</h3></div>
-          <div className="section-body"><StressStrainChart data={parsed.rows} xKeyAxial={ac} xKeyLateral={lc||ac} yKey={sc} title={`${testType} — Stress vs Strain`}/></div>
-        </div>):null;
-      })()}
+      {parsed&&parsed.rows.length>1&&(
+        <div className="section" style={{ marginTop: 20 }}>
+          <div className="section-header"><h3><span className="section-icon">{Icon.chart}</span> Live Data Preview</h3></div>
+          <div className="section-body">
+            <StressStrainChart data={parsed.rows} testType={testType} rawCols={config.rawCols} />
+          </div>
+        </div>
+      )}
 
       {calcSteps.length > 0 && (
         <div className="section fade-in" style={{marginBottom:12, backgroundColor: 'rgba(79,156,249,0.05)', borderColor: 'rgba(79,156,249,0.2)'}}>
@@ -343,12 +600,63 @@ export default function CalculationsEngine() {
         </div>
       ))}
 
+      {testType === 'TXC' && (
+        <div className="section fade-in" style={{ marginBottom: 16 }}>
+          <div className="section-header">
+            <h3><span className="section-icon">{Icon.trending}</span> Mohr-Coulomb Multiple Failure State Analysis</h3>
+          </div>
+          <div className="section-body">
+            <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
+              Enter multiple pairs of Confining Pressure (σ₃) and Peak Axial Stress (σ₁) to calculate the rock's Cohesion (c) and Friction Angle (φ) using linear regression.
+            </p>
+            <div className="mc-table-wrap" style={{ marginBottom: 16 }}>
+              <table className="raw-table" style={{ width: '100%', maxWidth: 500 }}>
+                <thead>
+                  <tr>
+                    <th>Confining Pressure σ₃ (MPa)</th>
+                    <th>Peak Axial Stress σ₁ (MPa)</th>
+                    <th style={{ width: 40 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mcData.map((d, i) => (
+                    <tr key={i}>
+                      <td style={{ padding: 4 }}><input type="number" value={d.s3 === '' ? '' : d.s3} onChange={e => {
+                        const v = e.target.value;
+                        const nd = [...mcData]; nd[i].s3 = v; setMcData(nd);
+                      }} style={{ width: '100%', padding: '6px' }} /></td>
+                      <td style={{ padding: 4 }}><input type="number" value={d.s1 === '' ? '' : d.s1} onChange={e => {
+                        const v = e.target.value;
+                        const nd = [...mcData]; nd[i].s1 = v; setMcData(nd);
+                      }} style={{ width: '100%', padding: '6px' }} /></td>
+                      <td style={{ padding: 4, textAlign: 'center' }}>
+                        <button className="btn btn-icon" onClick={() => {
+                          const nd = [...mcData]; nd.splice(i, 1); setMcData(nd);
+                        }} style={{ color: 'var(--red)' }}>{Icon.trash}</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setMcData([...mcData, { s3: '', s1: '' }])}>
+                + Add Data Point
+              </button>
+            </div>
+            {mcData.filter(d => d.s3 !== '' && d.s1 !== '').length >= 2 && (
+              <MohrCoulombChart data={mcData.filter(d => d.s3 !== '' && d.s1 !== '').map(d => ({s3: +d.s3, s1: +d.s1}))} />
+            )}
+          </div>
+        </div>
+      )}
+
       {results && (
         <div style={{ marginTop: 16, display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
           <button className="btn btn-primary" onClick={() => {
-             const projId = 1; // Assuming default project for now
-             const specData = { test_type: testType, specimen_no: `CALC-${Date.now().toString().slice(-4)}`, fields_json: JSON.stringify(dims), results_json: JSON.stringify(results) };
-             api.createSpecimen(testType, specData).then(() => alert('Saved to Specimen Database!')).catch(console.error);
+             api.createSpecimen(testType, {
+               specimen_no: `CALC-${Date.now().toString().slice(-4)}`,
+               fields: dims,
+               results: results
+             }).then(() => alert('Saved to Specimen Database!')).catch(console.error);
           }}>{Icon.save} Save as Specimen</button>
         </div>
       )}

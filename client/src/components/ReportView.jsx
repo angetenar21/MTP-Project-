@@ -44,20 +44,20 @@ export default function ReportView({ project, allSpecimens }) {
   // All columns required by Fig. 9
   const reportColumns = [
     { key: 'specimen_no', label: 'Specimen No', getter: s => s.specimen_no },
-    { key: 'diameter', label: 'Diameter (mm)', getter: s => s.fields.diameter },
-    { key: 'height', label: 'Height (mm)', getter: s => s.fields.height || s.fields.thickness },
-    { key: 'ends_flatness', label: 'Ends Flatness (mm)', getter: s => s.fields.ends_flatness },
-    { key: 'sides_smoothness', label: 'Sides Smoothness (mm)', getter: s => s.fields.sides_smoothness },
-    { key: 'water_content', label: 'Water Content (%)', getter: s => s.fields.water_content },
-    { key: 'saturation_degree', label: 'Saturation (%)', getter: s => s.fields.saturation_degree },
-    { key: 'test_duration', label: 'Test Duration (hr)', getter: s => s.fields.test_duration },
-    { key: 'test_date', label: 'Test Date', getter: s => s.fields.test_date },
-    { key: 'loading_rate', label: 'Loading Rate', getter: s => s.fields.loading_rate },
-    { key: 'loading_orientation', label: 'Loading Orient.', getter: s => s.fields.loading_orientation || '—' },
+    { key: 'diameter', label: 'Diameter (mm)', getter: s => s.fields?.diameter },
+    { key: 'height', label: 'Height (mm)', getter: s => s.fields?.height || s.fields?.thickness },
+    { key: 'ends_flatness', label: 'Ends Flatness (mm)', getter: s => s.fields?.ends_flatness },
+    { key: 'sides_smoothness', label: 'Sides Smoothness (mm)', getter: s => s.fields?.sides_smoothness },
+    { key: 'water_content', label: 'Water Content (%)', getter: s => s.fields?.water_content },
+    { key: 'saturation_degree', label: 'Saturation (%)', getter: s => s.fields?.saturation_degree },
+    { key: 'test_duration', label: 'Test Duration (hr)', getter: s => s.fields?.test_duration },
+    { key: 'test_date', label: 'Test Date', getter: s => s.fields?.test_date },
+    { key: 'loading_rate', label: 'Loading Rate', getter: s => s.fields?.loading_rate },
+    { key: 'loading_orientation', label: 'Loading Orient.', getter: s => s.fields?.loading_orientation || '—' },
   ];
 
   // Add result columns dynamically
-  const resultColKeys = specimens.length > 0 ? Object.keys(specimens[0].results) : [];
+  const resultColKeys = specimens.length > 0 && specimens[0].results ? Object.keys(specimens[0].results) : [];
 
   return (
     <div className="ref-page">
@@ -162,12 +162,12 @@ export default function ReportView({ project, allSpecimens }) {
                       ))}
                       {resultColKeys.map(k => (
                         <td key={k} style={k === config.primary.k ? { color: config.color, fontWeight: 700 } : {}}>
-                          {s.results[k] ?? '—'}
+                          {s.results?.[k] ?? '—'}
                         </td>
                       ))}
-                      <td>{s.fields.failure_type || s.fields.failure_mode || '—'}</td>
-                      <td>{s.fields.modulus_method || '—'}</td>
-                      <td>{s.fields.axial_level ? `${s.fields.axial_level}%` : '—'}</td>
+                      <td>{s.fields?.failure_type || s.fields?.failure_mode || '—'}</td>
+                      <td>{s.fields?.modulus_method || '—'}</td>
+                      <td>{s.fields?.axial_level ? `${s.fields.axial_level}%` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,13 +194,12 @@ export default function ReportView({ project, allSpecimens }) {
 
           {/* Administrative Information */}
           <ReportSection title="Administrative Information" items={[
-            ['Tested By', project.tested_by],
-            ['Lab Name', project.lab_name],
-            ['Email', project.email],
-            ['Checked By', project.checked_by],
+            ['Name', 'Manish Yadav'],
+            ['Roll Number', '21MI31041'],
+            ['Institute', 'IIT Kharagpur'],
+            ['Professor', 'Prof. A.K. Verma'],
             ['Test Method', `ISRM Suggested Method — ${config.name}`],
-            ['Accrediting Body', project.accrediting_body],
-            ['Remarks', project.remarks],
+            ['Remarks', '—'],
           ]} />
         </div>
       )}

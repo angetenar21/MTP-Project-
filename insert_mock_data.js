@@ -8,11 +8,11 @@ if (!project) { console.log('No project found!'); process.exit(1); }
 db.prepare(`UPDATE projects SET
   rock_type='Sandstone', lithology='Fine-grained quartz sandstone with feldspar and mica, reddish-brown',
   formation_code='J3', weathering_alteration='Slightly weathered; no alteration',
-  project_name='Longyou Cavern Investigation', project_site='Longyou',
+  project_name='Longyou Cavern Investigation',
   orientation='Bedding horizontal', sampling_method='Core',
-  sample_date='2010-01-15', tested_by='Dr. J. Zheng', checked_by='Prof. Z.Y. Yang',
-  lab_name='Rock Mechanics Lab, Zhejiang University', email='zheng@zju.edu.cn',
-  accrediting_body='ISRM', remarks='Test data per Zheng et al. 2014, Rock Mech Rock Eng 47:221-254',
+  sample_date='2010-01-15', tested_by='Test Engineer', checked_by='Lab Supervisor',
+  email='lab@example.com', lab_name='Rock Mechanics Lab',
+  accrediting_body='ISRM', remarks='Test data per ISRM Suggested Methods',
   geo_mode='coordinate', x_coord='119.172', y_coord='29.035', z_coord='45.0'
 WHERE id=?`).run(project.id);
 
